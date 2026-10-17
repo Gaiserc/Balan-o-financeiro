@@ -1,0 +1,47 @@
+"""Ponto de entrada: `uvicorn app.main:app` (dentro da pasta backend)."""
+import os
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+
+from . import models  # noqa: F401  (registra as tabelas no metadata)
+from .auth import auth_router
+from .categorizacao import semear
+from .config import carregar_settings
+from .database import Base, SessionLocal, engine
+from .recorrencias import processar_recorrencias
+from .routes import router
+
+FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    carregar_settings()  # aborta a subida se faltar senha/segredo
+    Base.metadata.create_all(engine)
+    with SessionLocal() as db:
+        semear(db)
+        processar_recorrencias(db)
+    yield
+
+
+# /docs e /openapi.json só com BALANCO_DOCS=1 (desligados por padrão)
+_docs = os.getenv("BALANCO_DOCS", "0") == "1"
+app = FastAPI(
+    title="Balanço Pessoal", lifespan=lifespan,
+    docs_url="/docs" if _docs else None, redoc_url=None, openapi_url="/openapi.json" if _docs else None,
+)
+
+
+@app.get("/healthz", include_in_schema=False)
+def healthz():
+    """Health check público (Fly.io). Não expõe dados."""
+    return {"ok": True}
+
+
+app.include_router(auth_router)
+app.include_router(router)
+# Frontend (PWA) servido na raiz — precisa vir depois das rotas /api
+app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")

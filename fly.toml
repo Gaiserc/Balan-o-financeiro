@@ -1,0 +1,38 @@
+# Configuração do Fly.io — https://fly.io/docs/reference/configuration/
+# ATENÇÃO: o nome do app é único no mundo. Troque "balanco-erick" pelo seu (ou deixe o `fly apps create` te guiar).
+app = "balanco-erick"
+primary_region = "gru"   # São Paulo
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "8080"
+  BALANCO_DB = "/data/banco.db"
+  # APP_USER, APP_PASSWORD e JWT_SECRET NÃO ficam aqui: use `fly secrets set` (ver DEPLOY.md)
+
+# ---- Volume persistente: é ele que guarda o banco entre deploys e reinícios ----
+# Criado uma vez com:  fly volumes create balanco_data --region gru --size 1
+[[mounts]]
+  source = "balanco_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # A máquina "dorme" quando ninguém usa e acorda sozinha em ~2s na próxima requisição (mais barato).
+  # Para ficar sempre ligada (sem esse 1º atraso), troque min_machines_running para 1.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    grace_period = "15s"
+    interval = "30s"
+    method = "GET"
+    timeout = "5s"
+    path = "/healthz"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

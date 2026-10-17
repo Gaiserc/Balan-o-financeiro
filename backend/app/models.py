@@ -1,0 +1,119 @@
+"""Modelo de dados (SQLAlchemy 2.0) e esquema do SQLite.
+
+Valores monetários são guardados em CENTAVOS (inteiro) para evitar erros de
+ponto flutuante. A propriedade `valor` expõe o valor em reais.
+
+Tabelas:
+    categorias    -> categorias simples + palavras-chave p/ classificação automática
+    transacoes    -> entradas e saídas (manuais, texto colado, extrato, recorrência)
+    recorrencias  -> contas fixas que geram uma transação todo mês
+    contas        -> saldo inicial das contas (base do "O que tenho")
+"""
+from __future__ import annotations
+
+from datetime import date, datetime
+from typing import Optional
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from .database import Base
+
+ENTRADA = "entrada"
+SAIDA = "saida"
+
+
+class Categoria(Base):
+    __tablename__ = "categorias"
+    __table_args__ = (
+        UniqueConstraint("nome", "tipo", name="uq_categoria_nome_tipo"),
+        CheckConstraint("tipo IN ('entrada','saida')", name="ck_categoria_tipo"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nome: Mapped[str] = mapped_column(String(40))
+    tipo: Mapped[str] = mapped_column(String(10))
+    cor: Mapped[str] = mapped_column(String(9), default="#64748b")
+    # palavras-chave separadas por vírgula, sem acento, minúsculas ("ifood,mercado")
+    palavras_chave: Mapped[str] = mapped_column(Text, default="")
+
+
+class Transacao(Base):
+    __tablename__ = "transacoes"
+    __table_args__ = (
+        CheckConstraint("tipo IN ('entrada','saida')", name="ck_transacao_tipo"),
+        CheckConstraint("valor_centavos > 0", name="ck_transacao_valor"),
+        UniqueConstraint("recorrencia_id", "data", name="uq_transacao_recorrencia_data"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tipo: Mapped[str] = mapped_column(String(10), index=True)
+    valor_centavos: Mapped[int] = mapped_column(Integer)
+    nome: Mapped[str] = mapped_column(String(120), default="")
+    categoria_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("categorias.id", ondelete="SET NULL"), nullable=True
+    )
+    data: Mapped[date] = mapped_column(Date, index=True)
+    # manual | texto | importacao | recorrencia
+    origem: Mapped[str] = mapped_column(String(15), default="manual")
+    # evita duplicar o mesmo texto/linha de extrato importado duas vezes
+    hash_externo: Mapped[Optional[str]] = mapped_column(String(40), unique=True, nullable=True)
+    recorrencia_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("recorrencias.id", ondelete="SET NULL"), nullable=True
+    )
+    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    categoria: Mapped[Optional[Categoria]] = relationship(lazy="joined")
+
+    @property
+    def valor(self) -> float:
+        return self.valor_centavos / 100
+
+
+class Recorrencia(Base):
+    __tablename__ = "recorrencias"
+    __table_args__ = (
+        CheckConstraint("tipo IN ('entrada','saida')", name="ck_recorrencia_tipo"),
+        CheckConstraint("valor_centavos > 0", name="ck_recorrencia_valor"),
+        CheckConstraint("dia_do_mes BETWEEN 1 AND 31", name="ck_recorrencia_dia"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nome: Mapped[str] = mapped_column(String(120))
+    tipo: Mapped[str] = mapped_column(String(10), default=SAIDA)
+    valor_centavos: Mapped[int] = mapped_column(Integer)
+    categoria_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("categorias.id", ondelete="SET NULL"), nullable=True
+    )
+    dia_do_mes: Mapped[int] = mapped_column(Integer)  # dia 31 => último dia nos meses curtos
+    data_inicio: Mapped[date] = mapped_column(Date)
+    ativa: Mapped[bool] = mapped_column(Boolean, default=True)
+    # data da última ocorrência já lançada (marcador: apagar o lançamento não o recria)
+    gerado_ate: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+
+    categoria: Mapped[Optional[Categoria]] = relationship(lazy="joined")
+
+    @property
+    def valor(self) -> float:
+        return self.valor_centavos / 100
+
+
+class Conta(Base):
+    """Conta/carteira. O saldo atual = saldo inicial + movimentações anteriores ao mês."""
+
+    __tablename__ = "contas"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nome: Mapped[str] = mapped_column(String(60), default="Minhas contas")
+    saldo_inicial_centavos: Mapped[int] = mapped_column(Integer, default=0)

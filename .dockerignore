@@ -1,0 +1,30 @@
+# Ambiente / segredos (NUNCA entram na imagem)
+.env
+**/.env
+.venv/
+venv/
+
+# Dados locais (o banco de produção fica no volume do Fly, não na imagem)
+backend/data/
+*.db
+*.db-wal
+*.db-shm
+
+# Lixo de Python / testes
+__pycache__/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+backend/tests/
+
+# Controle de versão, CI e documentação
+.git/
+.gitignore
+.github/
+tools/
+*.md
+
+# Docker / deploy
+Dockerfile
+.dockerignore
+fly.toml

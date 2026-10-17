@@ -1,0 +1,131 @@
+"""Esquemas Pydantic (entrada/saída da API)."""
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+from typing import Literal, Optional
+
+from pydantic import BaseModel, Field
+
+Tipo = Literal["entrada", "saida"]
+
+
+def reais_para_centavos(v: float) -> int:
+    return int((Decimal(str(v)) * 100).to_integral_value())
+
+
+class CategoriaIn(BaseModel):
+    nome: str = Field(min_length=1, max_length=40)
+    tipo: Tipo
+    cor: str = "#64748b"
+    palavras_chave: str = ""
+
+
+class CategoriaOut(BaseModel):
+    id: int
+    nome: str
+    tipo: Tipo
+    cor: str
+    palavras_chave: str = ""
+
+    model_config = {"from_attributes": True}
+
+
+class TransacaoIn(BaseModel):
+    tipo: Tipo
+    valor: float = Field(gt=0, le=100_000_000)
+    nome: Optional[str] = Field(default=None, max_length=120)
+    categoria_id: Optional[int] = None
+    data: Optional[date] = None
+    recorrente: bool = False  # "repetir todo mês"
+
+
+class TransacaoOut(BaseModel):
+    id: int
+    tipo: Tipo
+    valor: float
+    nome: str
+    categoria_id: Optional[int]
+    categoria: Optional[str]
+    cor: Optional[str]
+    data: date
+    origem: str
+
+
+class TextoIn(BaseModel):
+    texto: str = Field(min_length=1, max_length=5000)
+    registrar: bool = True  # False = só pré-visualiza
+
+
+class TextoOut(BaseModel):
+    tipo: Tipo
+    valor: float
+    nome: str
+    data: date
+    categoria_id: Optional[int]
+    confianca: float
+    avisos: list[str]
+    transacao: Optional[TransacaoOut] = None  # preenchido quando registrou
+
+
+class ImportacaoOut(BaseModel):
+    importadas: int
+    duplicadas: int
+    ignoradas: int
+    sem_categoria: int
+    total_entradas: float
+    total_saidas: float
+
+
+class RecorrenciaIn(BaseModel):
+    nome: str = Field(min_length=1, max_length=120)
+    tipo: Tipo = "saida"
+    valor: float = Field(gt=0, le=100_000_000)
+    categoria_id: Optional[int] = None
+    dia_do_mes: int = Field(ge=1, le=31)
+    data_inicio: Optional[date] = None
+
+
+class RecorrenciaOut(BaseModel):
+    id: int
+    nome: str
+    tipo: Tipo
+    valor: float
+    categoria_id: Optional[int]
+    categoria: Optional[str]
+    dia_do_mes: int
+    ativa: bool
+
+
+class RecorrenciaPatch(BaseModel):
+    ativa: Optional[bool] = None
+    valor: Optional[float] = Field(default=None, gt=0)
+    dia_do_mes: Optional[int] = Field(default=None, ge=1, le=31)
+
+
+class ContaIn(BaseModel):
+    saldo_inicial: float
+
+
+class ContaOut(BaseModel):
+    saldo_inicial: float
+
+
+class GastoCategoria(BaseModel):
+    categoria_id: Optional[int]
+    categoria: str
+    cor: str
+    total: float
+    percentual: float
+
+
+class DashboardOut(BaseModel):
+    mes: str
+    saldo_contas: float  # saldo inicial + movimentações dos meses anteriores
+    entradas_mes: float
+    o_que_tenho: float  # saldo_contas + entradas_mes
+    gasto_total: float
+    sobra: float  # o_que_tenho - gasto_total
+    status: Literal["positivo", "negativo"]
+    por_categoria: list[GastoCategoria]
+    ultimas: list[TransacaoOut]
