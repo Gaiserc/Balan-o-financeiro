@@ -37,6 +37,7 @@ class TransacaoIn(BaseModel):
     nome: Optional[str] = Field(default=None, max_length=120)
     categoria_id: Optional[int] = None
     data: Optional[date] = None
+    metodo_pagamento: Optional[str] = Field(default="Pix/Débito", max_length=40)
     recorrente: bool = False  # "repetir todo mês"
 
 
@@ -50,6 +51,7 @@ class TransacaoOut(BaseModel):
     cor: Optional[str]
     data: date
     origem: str
+    metodo_pagamento: Optional[str] = "Pix/Débito"
 
 
 class TextoIn(BaseModel):
@@ -129,3 +131,31 @@ class DashboardOut(BaseModel):
     status: Literal["positivo", "negativo"]
     por_categoria: list[GastoCategoria]
     ultimas: list[TransacaoOut]
+
+
+class CategoriaStatItem(BaseModel):
+    categoria: str
+    valor: float
+    cor: str = "#64748b"
+    percentual: float = 0.0
+
+
+class TopDespesaOut(BaseModel):
+    id: int
+    nome: str
+    valor: float
+    data: date
+    categoria: Optional[str] = None
+    cor: Optional[str] = None
+    metodo_pagamento: Optional[str] = "Pix/Débito"
+
+
+class MonthlyStatsResponse(BaseModel):
+    ano: int
+    mes: int
+    total_receitas: float
+    total_despesas: float
+    total_cartao_credito: float
+    taxa_economia_percentual: float
+    gastos_por_categoria: list[CategoriaStatItem]
+    top_5_despesas: list[TopDespesaOut]

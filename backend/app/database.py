@@ -2,7 +2,7 @@
 import os
 from pathlib import Path
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -29,6 +29,21 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False
 
 class Base(DeclarativeBase):
     pass
+
+
+def migrar_esquema() -> None:
+    """Adiciona colunas novas em bancos SQLite já existentes sem perder dados."""
+    with engine.begin() as conn:
+        colunas = {
+            row[1]
+            for row in conn.execute(text("PRAGMA table_info(transacoes)")).fetchall()
+        }
+        if "metodo_pagamento" not in colunas:
+            conn.execute(
+                text(
+                    "ALTER TABLE transacoes ADD COLUMN metodo_pagamento VARCHAR(40) DEFAULT 'Pix/Débito'"
+                )
+            )
 
 
 def get_db():

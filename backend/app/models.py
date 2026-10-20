@@ -67,6 +67,10 @@ class Transacao(Base):
     data: Mapped[date] = mapped_column(Date, index=True)
     # manual | texto | importacao | recorrencia
     origem: Mapped[str] = mapped_column(String(15), default="manual")
+    # Pix/Débito | Cartão de Crédito | Dinheiro | Outros
+    metodo_pagamento: Mapped[Optional[str]] = mapped_column(
+        String(40), default="Pix/Débito", server_default="Pix/Débito", nullable=True
+    )
     # evita duplicar o mesmo texto/linha de extrato importado duas vezes
     hash_externo: Mapped[Optional[str]] = mapped_column(String(40), unique=True, nullable=True)
     recorrencia_id: Mapped[Optional[int]] = mapped_column(

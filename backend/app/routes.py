@@ -39,6 +39,7 @@ def _transacao_out(t: Transacao) -> schemas.TransacaoOut:
         categoria=t.categoria.nome if t.categoria else None,
         cor=t.categoria.cor if t.categoria else None,
         data=t.data, origem=t.origem,
+        metodo_pagamento=t.metodo_pagamento or "Pix/Débito",
     )
 
 
@@ -118,9 +119,10 @@ def criar_transacao(dados: schemas.TransacaoIn, db: Session = Depends(get_db)):
         )
         db.add(rec)
         db.flush()
+    metodo = (dados.metodo_pagamento or "Pix/Débito").strip() or "Pix/Débito"
     t = Transacao(
         tipo=dados.tipo, valor_centavos=centavos, nome=nome, categoria_id=categoria_id, data=data,
-        origem="manual", recorrencia_id=rec.id if rec else None,
+        origem="manual", metodo_pagamento=metodo, recorrencia_id=rec.id if rec else None,
     )
     db.add(t)
     db.commit()
@@ -158,7 +160,7 @@ def ler_texto(dados: schemas.TextoIn, db: Session = Depends(get_db)):
         raise HTTPException(409, "Esse texto já foi registrado antes.")
     t = Transacao(
         tipo=r.tipo, valor_centavos=r.valor_centavos, nome=r.nome, categoria_id=categoria_id,
-        data=r.data, origem="texto", hash_externo=h,
+        data=r.data, origem="texto", metodo_pagamento=r.metodo_pagamento, hash_externo=h,
     )
     db.add(t)
     db.commit()
@@ -212,7 +214,9 @@ async def importar_extrato(
             sem_categoria += 1
         db.add(Transacao(
             tipo=l.tipo, valor_centavos=l.valor_centavos, nome=l.descricao[:120], categoria_id=cat_id,
-            data=l.data, origem="importacao", hash_externo=h,
+            data=l.data, origem="importacao",
+            metodo_pagamento="Cartão de Crédito" if (cartao and l.tipo == SAIDA) else "Pix/Débito",
+            hash_externo=h,
         ))
         importadas += 1
         if l.tipo == ENTRADA:

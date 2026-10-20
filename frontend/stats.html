@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Estatísticas e Insights — Balanço</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <style>
+    html, body { overscroll-behavior-y: contain; -webkit-tap-highlight-color: transparent; }
+    .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+    .pt-safe { padding-top: env(safe-area-inset-top); }
+    button:active { transform: scale(.97); }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen select-none">
+  <main class="max-w-2xl mx-auto px-4 pt-safe pb-28">
+    <!-- Cabeçalho + Seletor de Mês/Ano -->
+    <header class="pt-4 pb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div class="flex items-center justify-between">
+        <div>
+          <a href="/" class="text-xs text-emerald-400 hover:underline inline-flex items-center gap-1">← Voltar ao Início</a>
+          <h1 class="text-xl font-extrabold tracking-tight mt-0.5">📈 Estatísticas &amp; Insights</h1>
+        </div>
+      </div>
+
+      <!-- Seletor de Mês e Ano -->
+      <div class="flex items-center gap-2 bg-slate-800 p-1.5 rounded-2xl border border-slate-700/80 self-start sm:self-auto">
+        <button id="btn-mes-ant" type="button" title="Mês anterior"
+          class="w-9 h-9 rounded-xl bg-slate-700/70 hover:bg-slate-700 text-lg font-bold flex items-center justify-center">‹</button>
+        <select id="select-mes" aria-label="Mês"
+          class="bg-slate-900 text-slate-100 text-sm font-semibold rounded-xl px-3 py-2 outline-none border border-slate-700 focus:border-emerald-500">
+          <option value="1">Janeiro</option>
+          <option value="2">Fevereiro</option>
+          <option value="3">Março</option>
+          <option value="4">Abril</option>
+          <option value="5">Maio</option>
+          <option value="6">Junho</option>
+          <option value="7">Julho</option>
+          <option value="8">Agosto</option>
+          <option value="9">Setembro</option>
+          <option value="10">Outubro</option>
+          <option value="11">Novembro</option>
+          <option value="12">Dezembro</option>
+        </select>
+        <select id="select-ano" aria-label="Ano"
+          class="bg-slate-900 text-slate-100 text-sm font-semibold rounded-xl px-3 py-2 outline-none border border-slate-700 focus:border-emerald-500">
+        </select>
+        <button id="btn-mes-prox" type="button" title="Próximo mês"
+          class="w-9 h-9 rounded-xl bg-slate-700/70 hover:bg-slate-700 text-lg font-bold flex items-center justify-center">›</button>
+      </div>
+    </header>
+
+    <!-- Estado de erro / carregamento -->
+    <div id="alerta-erro" class="hidden my-3 rounded-2xl bg-red-950/80 border border-red-700 px-4 py-3 text-sm text-red-200"></div>
+
+    <!-- 4 Cards de Destaque no Topo -->
+    <section class="grid grid-cols-2 gap-3 mt-2">
+      <!-- Card 1: Saldo Líquido (Verde / Vermelho) -->
+      <article id="card-saldo" class="rounded-3xl p-4 shadow-lg border transition-colors bg-emerald-600/20 border-emerald-500/40">
+        <div class="flex items-center justify-between">
+          <span class="text-xs uppercase tracking-wider font-semibold text-slate-300">Saldo Líquido</span>
+          <span id="icone-saldo" class="text-lg">🟢</span>
+        </div>
+        <p id="val-saldo" class="text-2xl sm:text-3xl font-extrabold mt-1 text-emerald-400">R$ 0,00</p>
+        <p id="sub-receitas" class="text-xs text-slate-400 mt-1">Receitas: R$ 0,00</p>
+      </article>
+
+      <!-- Card 2: Taxa de Economia (%) -->
+      <article class="rounded-3xl bg-slate-800 p-4 shadow-lg border border-slate-700/80">
+        <div class="flex items-center justify-between">
+          <span class="text-xs uppercase tracking-wider font-semibold text-slate-400">Economia (%)</span>
+          <span class="text-lg">🐷</span>
+        </div>
+        <p id="val-economia" class="text-2xl sm:text-3xl font-extrabold mt-1 text-sky-400">0,0%</p>
+        <div class="h-1.5 bg-slate-700 rounded-full mt-2 overflow-hidden">
+          <div id="bar-economia" class="h-full bg-sky-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </article>
+
+      <!-- Card 3: Gastos Gerais -->
+      <article class="rounded-3xl bg-slate-800 p-4 shadow-lg border border-slate-700/80">
+        <div class="flex items-center justify-between">
+          <span class="text-xs uppercase tracking-wider font-semibold text-slate-400">Gastos Gerais</span>
+          <span class="text-lg">💸</span>
+        </div>
+        <p id="val-despesas" class="text-2xl sm:text-3xl font-extrabold mt-1 text-rose-400">R$ 0,00</p>
+        <p class="text-xs text-slate-400 mt-1">Total de saídas no mês</p>
+      </article>
+
+      <!-- Card 4: Fatura do Cartão -->
+      <article class="rounded-3xl bg-slate-800 p-4 shadow-lg border border-slate-700/80">
+        <div class="flex items-center justify-between">
+          <span class="text-xs uppercase tracking-wider font-semibold text-slate-400">Fatura do Cartão</span>
+          <span class="text-lg">💳</span>
+        </div>
+        <p id="val-cartao" class="text-2xl sm:text-3xl font-extrabold mt-1 text-amber-400">R$ 0,00</p>
+        <p id="sub-cartao" class="text-xs text-slate-400 mt-1">No Cartão de Crédito</p>
+      </article>
+    </section>
+
+    <!-- Gráfico de Rosca (Doughnut) - Gastos por Categoria -->
+    <section class="mt-5 rounded-3xl bg-slate-800 p-5 border border-slate-700/80 shadow-lg">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="text-sm uppercase tracking-wider font-semibold text-slate-300">Gastos por Categoria</h2>
+          <p class="text-xs text-slate-400">Distribuição proporcional das despesas do mês</p>
+        </div>
+      </div>
+
+      <div id="container-grafico" class="grid grid-cols-1 sm:grid-cols-2 gap-6 items-center">
+        <div class="relative mx-auto w-56 h-56 sm:w-64 sm:h-64">
+          <canvas id="chart-categorias"></canvas>
+        </div>
+        <ul id="legenda-categorias" class="space-y-2.5 text-sm"></ul>
+      </div>
+
+      <p id="grafico-vazio" class="hidden py-10 text-center text-slate-500 text-sm">
+        Nenhuma despesa registrada neste mês para exibir o gráfico.
+      </p>
+    </section>
+
+    <!-- Top 5 Despesas Mais Altas do Mês -->
+    <section class="mt-5 rounded-3xl bg-slate-800 p-5 border border-slate-700/80 shadow-lg">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h2 class="text-sm uppercase tracking-wider font-semibold text-slate-300">Top 5 Maiores Despesas</h2>
+          <p class="text-xs text-slate-400">Transações de saída mais altas do período</p>
+        </div>
+        <span class="text-xs px-2.5 py-1 rounded-full bg-slate-700 text-slate-300 font-medium">Top 5</span>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table id="tabela-top5" class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-slate-700 text-xs uppercase text-slate-400">
+              <th class="py-2.5 pr-2">#</th>
+              <th class="py-2.5 px-2">Descrição / Categoria</th>
+              <th class="py-2.5 px-2 hidden sm:table-cell">Método</th>
+              <th class="py-2.5 px-2 text-right">Data</th>
+              <th class="py-2.5 pl-2 text-right">Valor</th>
+            </tr>
+          </thead>
+          <tbody id="lista-top5" class="divide-y divide-slate-700/70 text-sm"></tbody>
+        </table>
+      </div>
+
+      <p id="top5-vazio" class="hidden py-6 text-center text-slate-500 text-sm">
+        Nenhuma despesa registrada neste mês.
+      </p>
+    </section>
+  </main>
+
+  <!-- Barra de Navegação Inferior do PWA -->
+  <nav class="fixed bottom-0 inset-x-0 bg-slate-800/95 backdrop-blur border-t border-slate-700 pb-safe z-40">
+    <div class="max-w-md mx-auto grid grid-cols-5 text-xs">
+      <a href="/" class="py-3 flex flex-col items-center gap-1 text-slate-400 hover:text-slate-200">
+        <span class="text-xl">📊</span>Início
+      </a>
+      <a href="/?novo=saida" class="py-3 flex flex-col items-center gap-1 text-slate-400 hover:text-slate-200">
+        <span class="text-xl">➕</span>Lançar
+      </a>
+      <a href="/stats.html" class="py-3 flex flex-col items-center gap-1 text-emerald-400 font-semibold">
+        <span class="text-xl">📈</span>Insights
+      </a>
+      <a href="/#auto" class="py-3 flex flex-col items-center gap-1 text-slate-400 hover:text-slate-200">
+        <span class="text-xl">⚡</span>Automático
+      </a>
+      <a href="/#fixas" class="py-3 flex flex-col items-center gap-1 text-slate-400 hover:text-slate-200">
+        <span class="text-xl">🔁</span>Fixas
+      </a>
+    </div>
+  </nav>
+
+  <script>
+    const TOKEN_KEY = "balanco_token";
+    const brl = (n) => Number(n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const dataCurta = (iso) => String(iso || "").split("-").reverse().slice(0, 2).join("/");
+
+    const $mes = document.getElementById("select-mes");
+    const $ano = document.getElementById("select-ano");
+    const $erro = document.getElementById("alerta-erro");
+
+    let doughnutChart = null;
+
+    // Popula seletor de anos (3 anos atrás até 1 ano à frente) e seleciona mês/ano atual
+    function inicializarSeletores() {
+      const hoje = new Date();
+      const params = new URLSearchParams(location.search);
+      const mesParam = parseInt(params.get("mes"), 10);
+      const anoParam = parseInt(params.get("ano"), 10);
+
+      const anoAtual = hoje.getFullYear();
+      const anoEscolhido = (anoParam >= 2000 && anoParam <= 2100) ? anoParam : anoAtual;
+      const mesEscolhido = (mesParam >= 1 && mesParam <= 12) ? mesParam : (hoje.getMonth() + 1);
+
+      for (let a = anoAtual - 3; a <= anoAtual + 1; a++) {
+        const opt = document.createElement("option");
+        opt.value = String(a);
+        opt.textContent = String(a);
+        $ano.appendChild(opt);
+      }
+      $ano.value = String(anoEscolhido);
+      $mes.value = String(mesEscolhido);
+    }
+
+    function navegarMes(delta) {
+      let ano = parseInt($ano.value, 10);
+      let mes = parseInt($mes.value, 10) + delta;
+      if (mes < 1) { mes = 12; ano -= 1; }
+      if (mes > 12) { mes = 1; ano += 1; }
+      if (![...$ano.options].some((o) => Number(o.value) === ano)) {
+        const opt = document.createElement("option");
+        opt.value = String(ano);
+        opt.textContent = String(ano);
+        $ano.appendChild(opt);
+      }
+      $ano.value = String(ano);
+      $mes.value = String(mes);
+      carregarEstatisticas();
+    }
+
+    async function carregarEstatisticas() {
+      const token = localStorage.getItem(TOKEN_KEY);
+      if (!token) {
+        window.location.href = "/";
+        return;
+      }
+
+      const ano = $ano.value;
+      const mes = $mes.value;
+      $erro.classList.add("hidden");
+
+      try {
+        const res = await fetch(`/api/v1/stats/${ano}/${mes}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.status === 401) {
+          localStorage.removeItem(TOKEN_KEY);
+          window.location.href = "/";
+          return;
+        }
+        const dados = await res.json();
+        if (!res.ok) {
+          throw new Error(dados.detail || "Não foi possível carregar as estatísticas.");
+        }
+        atualizarInterface(dados);
+      } catch (err) {
+        $erro.textContent = err.message || "Erro de conexão com o servidor.";
+        $erro.classList.remove("hidden");
+      }
+    }
+
+    function atualizarInterface(dados) {
+      const saldoLiquido = dados.total_receitas - dados.total_despesas;
+      const positivo = saldoLiquido >= 0;
+
+      // 1. Card Saldo Líquido (Verde / Vermelho)
+      const $cardSaldo = document.getElementById("card-saldo");
+      const $valSaldo = document.getElementById("val-saldo");
+      const $iconeSaldo = document.getElementById("icone-saldo");
+      $cardSaldo.className = `rounded-3xl p-4 shadow-lg border transition-colors ${
+        positivo
+          ? "bg-emerald-600/20 border-emerald-500/40"
+          : "bg-red-600/20 border-red-500/40"
+      }`;
+      $valSaldo.className = `text-2xl sm:text-3xl font-extrabold mt-1 ${
+        positivo ? "text-emerald-400" : "text-red-400"
+      }`;
+      $valSaldo.textContent = brl(saldoLiquido);
+      $iconeSaldo.textContent = positivo ? "🟢" : "🔴";
+      document.getElementById("sub-receitas").textContent = `Receitas: ${brl(dados.total_receitas)}`;
+
+      // 2. Card Taxa de Economia (%)
+      const taxa = Number(dados.taxa_economia_percentual || 0);
+      const $valEcon = document.getElementById("val-economia");
+      const $barEcon = document.getElementById("bar-economia");
+      $valEcon.textContent = `${taxa.toFixed(1).replace(".", ",")}%`;
+      $valEcon.className = `text-2xl sm:text-3xl font-extrabold mt-1 ${
+        taxa >= 0 ? "text-sky-400" : "text-red-400"
+      }`;
+      $barEcon.style.width = `${Math.max(0, Math.min(100, taxa))}%`;
+      $barEcon.className = `h-full rounded-full transition-all duration-300 ${
+        taxa >= 20 ? "bg-emerald-500" : taxa >= 0 ? "bg-sky-500" : "bg-red-500"
+      }`;
+
+      // 3. Card Gastos Gerais
+      document.getElementById("val-despesas").textContent = brl(dados.total_despesas);
+
+      // 4. Card Fatura do Cartão
+      document.getElementById("val-cartao").textContent = brl(dados.total_cartao_credito);
+      const percCartao = dados.total_despesas > 0
+        ? Math.round((dados.total_cartao_credito / dados.total_despesas) * 100)
+        : 0;
+      document.getElementById("sub-cartao").textContent = `${percCartao}% dos gastos do mês`;
+
+      // 5. Gráfico Doughnut (Chart.js)
+      renderizarGrafico(dados.gastos_por_categoria || []);
+
+      // 6. Top 5 Despesas
+      renderizarTop5(dados.top_5_despesas || []);
+    }
+
+    function renderizarGrafico(categorias) {
+      const $container = document.getElementById("container-grafico");
+      const $vazio = document.getElementById("grafico-vazio");
+      const $legenda = document.getElementById("legenda-categorias");
+
+      if (!categorias.length) {
+        $container.classList.add("hidden");
+        $vazio.classList.remove("hidden");
+        if (doughnutChart) {
+          doughnutChart.destroy();
+          doughnutChart = null;
+        }
+        return;
+      }
+
+      $container.classList.remove("hidden");
+      $vazio.classList.add("hidden");
+
+      const labels = categorias.map((c) => c.categoria);
+      const valores = categorias.map((c) => c.valor);
+      const cores = categorias.map((c) => c.cor || "#64748b");
+
+      const ctx = document.getElementById("chart-categorias").getContext("2d");
+      if (doughnutChart) {
+        doughnutChart.data.labels = labels;
+        doughnutChart.data.datasets[0].data = valores;
+        doughnutChart.data.datasets[0].backgroundColor = cores;
+        doughnutChart.update();
+      } else {
+        doughnutChart = new Chart(ctx, {
+          type: "doughnut",
+          data: {
+            labels,
+            datasets: [{
+              data: valores,
+              backgroundColor: cores,
+              borderColor: "#1e293b",
+              borderWidth: 3,
+              hoverOffset: 6,
+            }],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: "66%",
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: (ctxItem) => ` ${ctxItem.label}: ${brl(ctxItem.raw)}`,
+                },
+              },
+            },
+          },
+        });
+      }
+
+      $legenda.innerHTML = categorias.map((c) => `
+        <li class="flex items-center justify-between gap-2 bg-slate-900/60 px-3 py-2 rounded-xl">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-3 h-3 rounded-full shrink-0" style="background:${esc(c.cor || "#64748b")}"></span>
+            <span class="truncate font-medium">${esc(c.categoria)}</span>
+          </div>
+          <div class="text-right shrink-0">
+            <span class="font-semibold text-slate-200">${brl(c.valor)}</span>
+            <span class="text-xs text-slate-400 ml-1">(${Number(c.percentual || 0).toFixed(0)}%)</span>
+          </div>
+        </li>
+      `).join("");
+    }
+
+    function renderizarTop5(top5) {
+      const $tabela = document.getElementById("tabela-top5");
+      const $tbody = document.getElementById("lista-top5");
+      const $vazio = document.getElementById("top5-vazio");
+
+      if (!top5.length) {
+        $tabela.classList.add("hidden");
+        $vazio.classList.remove("hidden");
+        $tbody.innerHTML = "";
+        return;
+      }
+
+      $tabela.classList.remove("hidden");
+      $vazio.classList.add("hidden");
+
+      $tbody.innerHTML = top5.map((item, idx) => {
+        const ehCartao = item.metodo_pagamento === "Cartão de Crédito";
+        return `
+          <tr class="hover:bg-slate-700/30 transition-colors">
+            <td class="py-3 pr-2 font-bold text-slate-400">${idx + 1}º</td>
+            <td class="py-3 px-2">
+              <p class="font-semibold text-slate-100 truncate max-w-[180px] sm:max-w-xs">${esc(item.nome)}</p>
+              <div class="flex items-center gap-1.5 mt-0.5">
+                <span class="w-2 h-2 rounded-full" style="background:${esc(item.cor || "#64748b")}"></span>
+                <span class="text-xs text-slate-400">${esc(item.categoria || "Sem categoria")}</span>
+                <span class="text-xs sm:hidden px-1.5 py-0.5 rounded bg-slate-700/80 text-slate-300">
+                  ${ehCartao ? "💳 Cartão" : esc(item.metodo_pagamento || "Pix/Débito")}
+                </span>
+              </div>
+            </td>
+            <td class="py-3 px-2 hidden sm:table-cell">
+              <span class="text-xs px-2.5 py-1 rounded-full font-medium ${
+                ehCartao
+                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/30"
+                  : "bg-slate-700 text-slate-300"
+              }">
+                ${ehCartao ? "💳 Cartão de Crédito" : esc(item.metodo_pagamento || "Pix/Débito")}
+              </span>
+            </td>
+            <td class="py-3 px-2 text-right text-xs text-slate-400 whitespace-nowrap">${dataCurta(item.data)}</td>
+            <td class="py-3 pl-2 text-right font-bold text-rose-400 whitespace-nowrap">${brl(item.valor)}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    $mes.addEventListener("change", carregarEstatisticas);
+    $ano.addEventListener("change", carregarEstatisticas);
+    document.getElementById("btn-mes-ant").addEventListener("click", () => navegarMes(-1));
+    document.getElementById("btn-mes-prox").addEventListener("click", () => navegarMes(1));
+
+    inicializarSeletores();
+    carregarEstatisticas();
+  </script>
+</body>
+</html>

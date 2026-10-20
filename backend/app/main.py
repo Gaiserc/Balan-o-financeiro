@@ -10,9 +10,10 @@ from . import models  # noqa: F401  (registra as tabelas no metadata)
 from .auth import auth_router
 from .categorizacao import semear
 from .config import carregar_settings
-from .database import Base, SessionLocal, engine
+from .database import Base, SessionLocal, engine, migrar_esquema
 from .recorrencias import processar_recorrencias
 from .routes import router
+from .stats import stats_router
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
 
@@ -21,6 +22,7 @@ FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
 async def lifespan(_: FastAPI):
     carregar_settings()  # aborta a subida se faltar senha/segredo
     Base.metadata.create_all(engine)
+    migrar_esquema()
     with SessionLocal() as db:
         semear(db)
         processar_recorrencias(db)
@@ -42,6 +44,7 @@ def healthz():
 
 
 app.include_router(auth_router)
+app.include_router(stats_router)
 app.include_router(router)
 # Frontend (PWA) servido na raiz — precisa vir depois das rotas /api
 app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")

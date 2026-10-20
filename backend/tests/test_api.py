@@ -33,7 +33,7 @@ def _cat(client, nome, tipo="saida"):
 def test_rotas_exigem_login(client):
     anonimo = TestClient(app)  # sem o header Authorization
     for metodo, url in [("get", "/api/dashboard"), ("get", "/api/transacoes"), ("get", "/api/backup"),
-                        ("get", "/api/categorias"), ("get", "/api/auth/me")]:
+                        ("get", "/api/categorias"), ("get", "/api/auth/me"), ("get", "/api/v1/stats/2026/10")]:
         assert getattr(anonimo, metodo)(url).status_code == 401, url
     assert anonimo.post("/api/automacao/texto", json={"texto": "R$ 10,00"}).status_code == 401
     assert anonimo.get("/api/dashboard", headers={"Authorization": "Bearer lixo"}).status_code == 401
@@ -135,3 +135,48 @@ def test_recorrencia_gera_meses_atrasados(client):
     total = len(client.get("/api/transacoes?limite=500").json())
     client.get("/api/dashboard")
     assert len(client.get("/api/transacoes?limite=500").json()) == total
+
+
+def test_monthly_stats_endpoint(client):
+    # Usa um mês isolado (2025-05) para testar agregações exatas
+    client.post("/api/transacoes", json={
+        "tipo": "entrada", "valor": 5000.0, "nome": "Salário Maio", "data": "2025-05-05"
+    })
+    despesas = [
+        ("Aluguel", 1500.0, "Pix/Débito", "2025-05-06"),
+        ("Notebook", 800.0, "Cartão de Crédito", "2025-05-10"),
+        ("Supermercado", 450.0, "Cartão de Crédito", "2025-05-12"),
+        ("Restaurante", 150.0, "Cartão de Crédito", "2025-05-14"),
+        ("Uber", 60.0, "Cartão de Crédito", "2025-05-15"),
+        ("Padaria", 40.0, "Pix/Débito", "2025-05-16"),
+    ]
+    for nome, valor, metodo, dt in despesas:
+        r = client.post("/api/transacoes", json={
+            "tipo": "saida", "valor": valor, "nome": nome,
+            "metodo_pagamento": metodo, "data": dt,
+        })
+        assert r.status_code == 201
+
+    res = client.get("/api/v1/stats/2025/5")
+    assert res.status_code == 200
+    stats = res.json()
+
+    assert stats["total_receitas"] == pytest.approx(5000.0)
+    assert stats["total_despesas"] == pytest.approx(3000.0)
+    assert stats["total_cartao_credito"] == pytest.approx(1460.0)
+    assert stats["taxa_economia_percentual"] == pytest.approx(40.0)
+
+    # Verifica agrupamento por categoria
+    por_cat = {c["categoria"]: c["valor"] for c in stats["gastos_por_categoria"]}
+    assert por_cat["Moradia"] == pytest.approx(1500.0)
+    assert por_cat["Alimentação"] == pytest.approx(640.0)  # 450 + 150 + 40
+
+    # Verifica Top 5 maiores despesas (Padaria de 40.0 fica de fora)
+    top5 = stats["top_5_despesas"]
+    assert len(top5) == 5
+    assert [t["valor"] for t in top5] == [1500.0, 800.0, 450.0, 150.0, 60.0]
+
+    # Verifica página frontend stats.html
+    html_res = client.get("/stats.html")
+    assert html_res.status_code == 200 and "Chart.js" in html_res.text or "chart.js" in html_res.text
+

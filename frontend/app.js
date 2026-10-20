@@ -1,6 +1,6 @@
 // Balanço Pessoal — frontend (JS puro + Tailwind). Sem build.
 const $app = document.getElementById("app");
-const state = { view: "dashboard", mes: mesAtual(), categorias: [], tipo: null, catId: null, recorrente: false };
+const state = { view: "dashboard", mes: mesAtual(), categorias: [], tipo: null, catId: null, metodo: "Pix/Débito", recorrente: false };
 
 // ------------------------------ utilidades ---------------------------------
 function mesAtual() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }
@@ -98,8 +98,14 @@ async function telaDashboard() {
       <p class="text-sm uppercase tracking-wide opacity-80">O que tenho</p>
       <p class="text-4xl font-extrabold mt-1">${brl(d.o_que_tenho)}</p>
       <p class="text-xs opacity-80 mt-2">Saldo das contas ${brl(d.saldo_contas)} + entradas do mês ${brl(d.entradas_mes)}</p>
-      <div class="mt-4 inline-flex items-center gap-2 bg-black/25 rounded-full px-4 py-2 font-semibold">
-        ${ok ? `✅ Sobram ${brl(d.sobra)}` : `⚠️ Faltam ${brl(Math.abs(d.sobra))}`}
+      <div class="mt-4 flex flex-wrap items-center gap-2">
+        <div class="inline-flex items-center gap-2 bg-black/25 rounded-full px-4 py-2 font-semibold">
+          ${ok ? `✅ Sobram ${brl(d.sobra)}` : `⚠️ Faltam ${brl(Math.abs(d.sobra))}`}
+        </div>
+        <a href="/stats.html?ano=${d.mes.split("-")[0]}&mes=${Number(d.mes.split("-")[1])}"
+           class="inline-flex items-center gap-1.5 bg-white/15 hover:bg-white/25 rounded-full px-3.5 py-2 text-xs font-semibold">
+          📈 Insights do mês
+        </a>
       </div>
     </section>
 
@@ -182,6 +188,14 @@ async function telaLancar() {
             ${c.id === state.catId ? `bg-${cor}-600 border-${cor}-600` : "bg-slate-800 border-slate-700"}">${esc(c.nome)}</button>`).join("")}
         </div>
       </div>
+      ${state.tipo === "saida" ? `
+      <div>
+        <p class="text-xs uppercase tracking-wide text-slate-400 mb-2">Método de Pagamento</p>
+        <div class="flex flex-wrap gap-2">${["Pix/Débito", "Cartão de Crédito", "Dinheiro"].map((m) => `
+          <button type="button" data-metodo="${m}" class="px-4 py-2 rounded-full border text-sm
+            ${m === state.metodo ? "bg-amber-600 border-amber-600" : "bg-slate-800 border-slate-700"}">${m === "Cartão de Crédito" ? "💳 " + m : m}</button>`).join("")}
+        </div>
+      </div>` : ""}
       <label class="flex items-center gap-3 bg-slate-800 rounded-2xl px-4 py-4">
         <input id="rec" type="checkbox" class="w-5 h-5 accent-emerald-500" ${state.recorrente ? "checked" : ""}>
         <span>🔁 Repetir todo mês</span>
@@ -197,6 +211,12 @@ async function telaLancar() {
     const v = $("#valor").value, n = $("#nome").value;
     render().then(() => { $("#valor").value = v; $("#nome").value = n; });
   });
+  document.querySelectorAll("[data-metodo]").forEach((b) => b.onclick = () => {
+    state.metodo = b.dataset.metodo;
+    state.recorrente = $("#rec").checked;
+    const v = $("#valor").value, n = $("#nome").value;
+    render().then(() => { $("#valor").value = v; $("#nome").value = n; });
+  });
   $("#form").onsubmit = async (ev) => {
     ev.preventDefault();
     const valor = lerValor($("#valor").value);
@@ -204,15 +224,17 @@ async function telaLancar() {
     try {
       await post("/api/transacoes", {
         tipo: state.tipo, valor, nome: $("#nome").value.trim() || null,
-        categoria_id: state.catId, recorrente: $("#rec").checked,
+        categoria_id: state.catId,
+        metodo_pagamento: state.tipo === "saida" ? state.metodo : "Pix/Débito",
+        recorrente: $("#rec").checked,
       });
       toast("Salvo ✓");
-      state.tipo = null; state.recorrente = false;
+      state.tipo = null; state.recorrente = false; state.metodo = "Pix/Débito";
       ir("dashboard");
     } catch (e) { toast(e.message, true); }
   };
 }
-function abrirForm(tipo) { state.tipo = tipo; state.catId = null; render(); }
+function abrirForm(tipo) { state.tipo = tipo; state.catId = null; state.metodo = "Pix/Débito"; render(); }
 
 // ------------------------------ AUTOMÁTICO ---------------------------------
 async function telaAuto() {
@@ -468,7 +490,13 @@ async function iniciar() {
     await registrarTexto(pendente.texto);
   } else {
     sessionStorage.removeItem("pendente");
-    await ir("dashboard");
+    const hashView = location.hash.replace("#", "");
+    if (["dashboard", "lancar", "auto", "fixas"].includes(hashView)) {
+      history.replaceState({}, "", "/");
+      await ir(hashView);
+    } else {
+      await ir("dashboard");
+    }
   }
 }
 

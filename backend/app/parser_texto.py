@@ -178,6 +178,12 @@ def _extrair_nome(texto: str, tipo: str) -> str | None:
 # --------------------------------------------------------------------------- #
 # API pública
 # --------------------------------------------------------------------------- #
+_RE_CARTAO_CREDITO = re.compile(
+    r"\b(cart[aã]o(?:\s+de)?\s+cr[eé]dito|compra\s+aprovada|no\s+cr[eé]dito|fatura|cart[aã]o\s+final)\b",
+    re.I,
+)
+
+
 @dataclass
 class TextoInterpretado:
     valor_centavos: int
@@ -186,6 +192,7 @@ class TextoInterpretado:
     data: date
     confianca: float  # 0..1
     avisos: list[str] = field(default_factory=list)
+    metodo_pagamento: str = "Pix/Débito"
 
 
 class TextoNaoReconhecido(ValueError):
@@ -229,4 +236,11 @@ def interpretar_texto(texto: str, hoje: date | None = None) -> TextoInterpretado
         data = hoje
         avisos.append("Não encontrei a data; usei hoje.")
 
-    return TextoInterpretado(valor, tipo, nome, data, round(min(confianca, 1.0), 2), avisos)
+    metodo_pagamento = (
+        "Cartão de Crédito"
+        if tipo == SAIDA and _RE_CARTAO_CREDITO.search(texto)
+        else "Pix/Débito"
+    )
+    return TextoInterpretado(
+        valor, tipo, nome, data, round(min(confianca, 1.0), 2), avisos, metodo_pagamento
+    )

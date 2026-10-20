@@ -1,38 +1,36 @@
-# Configuração do Fly.io — https://fly.io/docs/reference/configuration/
-# ATENÇÃO: o nome do app é único no mundo. Troque "balanco-erick" pelo seu (ou deixe o `fly apps create` te guiar).
-app = "balanco-erick"
-primary_region = "gru"   # São Paulo
+# fly.toml app configuration file generated for balanco-erick on 2026-10-17T11:43:31-03:00
+#
+# See https://fly.io/docs/reference/configuration/ for information about how to use this file.
+#
+
+app = 'balanco-erick'
+primary_region = 'gru'
 
 [build]
-  dockerfile = "Dockerfile"
+  dockerfile = 'Dockerfile'
 
 [env]
-  PORT = "8080"
-  BALANCO_DB = "/data/banco.db"
-  # APP_USER, APP_PASSWORD e JWT_SECRET NÃO ficam aqui: use `fly secrets set` (ver DEPLOY.md)
+  BALANCO_DB = '/data/banco.db'
+  PORT = '8080'
 
-# ---- Volume persistente: é ele que guarda o banco entre deploys e reinícios ----
-# Criado uma vez com:  fly volumes create balanco_data --region gru --size 1
 [[mounts]]
-  source = "balanco_data"
-  destination = "/data"
+  source = 'balanco_data'
+  destination = '/data'
 
 [http_service]
   internal_port = 8080
   force_https = true
-  # A máquina "dorme" quando ninguém usa e acorda sozinha em ~2s na próxima requisição (mais barato).
-  # Para ficar sempre ligada (sem esse 1º atraso), troque min_machines_running para 1.
-  auto_stop_machines = "stop"
+  auto_stop_machines = 'stop'
   auto_start_machines = true
   min_machines_running = 0
 
   [[http_service.checks]]
-    grace_period = "15s"
-    interval = "30s"
-    method = "GET"
-    timeout = "5s"
-    path = "/healthz"
+    interval = '30s'
+    timeout = '5s'
+    grace_period = '15s'
+    method = 'GET'
+    path = '/healthz'
 
 [[vm]]
-  size = "shared-cpu-1x"
-  memory = "256mb"
+  size = 'shared-cpu-1x'
+  memory = '256mb'
