@@ -1,10 +1,14 @@
 // Service worker: app shell offline. A API nunca é cacheada (dados sempre frescos).
-const CACHE = "balanco-v4";
-const SHELL = ["/", "/credit_card.html", "/stats.html", "/app.js", "/manifest.json", "/icon.svg", "/icon-192.png", "/icon-512.png"];
+const CACHE = "balanco-v5";
+const SHELL = ["/", "/credit_card.html", "/stats.html", "/app.js?v=5", "/manifest.json", "/icon.svg", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));
   self.skipWaiting();
+  e.waitUntil(
+    caches.open(CACHE).then((c) =>
+      Promise.all(SHELL.map((url) => fetch(url, { cache: "reload" }).then((r) => c.put(url, r))))
+    )
+  );
 });
 
 self.addEventListener("activate", (e) => {
@@ -20,9 +24,9 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
   if (req.method !== "GET" || url.pathname.startsWith("/api/")) return;
 
-  // rede primeiro (pega atualizações), cache como fallback offline
+  // rede primeiro ignorando cache HTTP antigo do navegador, fallback para cache offline
   e.respondWith(
-    fetch(req)
+    fetch(req, { cache: "no-store" })
       .then((res) => {
         if (res.ok || res.type === "opaque") {
           const copia = res.clone();

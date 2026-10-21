@@ -557,5 +557,11 @@ async function iniciar() {
   }
 }
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").then((reg) => reg.update()).catch(() => {});
+  let recarregando = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!recarregando) { recarregando = true; location.reload(); }
+  });
+}
 iniciar();
