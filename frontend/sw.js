@@ -1,6 +1,6 @@
 // Service worker: app shell offline. A API nunca é cacheada (dados sempre frescos).
-const CACHE = "balanco-v3";
-const SHELL = ["/", "/stats.html", "/app.js", "/manifest.json", "/icon.svg", "/icon-192.png", "/icon-512.png"];
+const CACHE = "balanco-v4";
+const SHELL = ["/", "/credit_card.html", "/stats.html", "/app.js", "/manifest.json", "/icon.svg", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));

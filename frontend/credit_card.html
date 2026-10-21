@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Cartão de Crédito — Balanço</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <!-- Stack SPA Leve: Tailwind CSS + HTMX + Alpine.js via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.3/dist/cdn.min.js"></script>
+  <style>
+    [x-cloak] { display: none !important; }
+    html, body { overscroll-behavior-y: contain; -webkit-tap-highlight-color: transparent; }
+    .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+    .pt-safe { padding-top: env(safe-area-inset-top); }
+    button:active { transform: scale(.97); }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen select-none"
+      x-data="creditCardApp()"
+      x-init="initApp()"
+      @show-toast.window="dispararToast($event.detail.message, $event.detail.type)"
+      @close-credit-modal.window="open = false; limparForm()"
+      @close-config-modal.window="configOpen = false">
+
+  <main class="max-w-2xl mx-auto px-4 pt-safe pb-28">
+    <!-- Cabeçalho + Ações Rápidas + Filtro Assíncrono de Mês (hx-get) -->
+    <header class="pt-4 pb-3 flex flex-col gap-3">
+      <div class="flex items-center justify-between">
+        <div>
+          <a href="/" class="text-xs text-emerald-400 hover:underline inline-flex items-center gap-1">← Voltar ao Início</a>
+          <h1 class="text-2xl font-extrabold tracking-tight mt-0.5 flex items-center gap-2">
+            💳 Cartão de Crédito
+          </h1>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button type="button" @click="abrirConfig()"
+            class="px-3 py-2 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+            ⚙️ Limite / Datas
+          </button>
+          <button type="button" @click="open = true"
+            class="px-4 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-xs sm:text-sm font-bold text-white shadow-lg shadow-rose-900/40 flex items-center gap-1.5">
+            + Nova Despesa no Cartão
+          </button>
+        </div>
+      </div>
+
+      <!-- Barra de Filtro Assíncrono de Mês usando HTMX (hx-get) -->
+      <div class="flex items-center justify-between bg-slate-800/90 px-3 py-2 rounded-2xl border border-slate-700/80">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Ciclo de Referência</span>
+        <div class="flex items-center gap-2">
+          <button type="button" @click="mudarMes(-1)"
+            class="w-8 h-8 rounded-xl bg-slate-700 hover:bg-slate-600 text-base font-bold flex items-center justify-center">‹</button>
+
+          <!-- Input com hx-get que atualiza apenas #cc-dashboard-wrapper sem recarregar a página -->
+          <input id="filtro-mes" type="month" name="mes" x-model="mes"
+            hx-get="/api/v1/credit-card/htmx/panel"
+            hx-target="#cc-dashboard-wrapper"
+            hx-swap="innerHTML"
+            hx-trigger="change, carregarPainel"
+            class="bg-slate-900 text-slate-100 text-xs sm:text-sm font-semibold rounded-xl px-3 py-1.5 outline-none border border-slate-700 focus:border-rose-500">
+
+          <button type="button" @click="mudarMes(1)"
+            class="w-8 h-8 rounded-xl bg-slate-700 hover:bg-slate-600 text-base font-bold flex items-center justify-center">›</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Wrapper Dinâmico (Atualizado via hx-get no filtro de mês ou via hx-swap-oob após POST/DELETE) -->
+    <div id="cc-dashboard-wrapper" class="mt-2">
+      <div class="rounded-3xl bg-slate-800 p-8 text-center text-slate-400 text-sm animate-pulse">
+        Carregando dados da fatura e limite do cartão…
+      </div>
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: Nova Despesa no Cartão (Alpine.js x-data="{ open: false }")   -->
+  <!-- ===================================================================== -->
+  <div x-show="open" x-cloak
+       x-transition.opacity
+       class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+       @keydown.escape.window="open = false">
+    <div @click.outside="open = false"
+         class="w-full max-w-md rounded-3xl bg-slate-800 border border-slate-700 p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-extrabold text-slate-100 flex items-center gap-2">
+          💳 Nova Despesa no Cartão
+        </h2>
+        <button type="button" @click="open = false" class="text-slate-400 hover:text-slate-200 text-xl leading-none">✕</button>
+      </div>
+
+      <!-- Formulário com Submissão via HTMX (hx-post) + Atualização OOB (hx-swap="none") -->
+      <form id="form-nova-compra"
+            hx-post="/api/v1/credit-card/htmx/transactions"
+            hx-swap="none"
+            class="flex flex-col gap-4">
+        <input type="hidden" name="mes_atual" :value="mes">
+
+        <div class="rounded-2xl bg-slate-900 p-4 text-center border border-slate-700/80">
+          <label class="text-xs uppercase tracking-wider text-slate-400">Valor da Compra (R$)</label>
+          <input id="input-valor-cartao" name="valor" x-model="form.valor" inputmode="decimal"
+                 placeholder="0,00" required autocomplete="off"
+                 class="mt-1 w-full bg-transparent text-4xl font-extrabold text-center text-rose-400 outline-none select-text placeholder-slate-600">
+        </div>
+
+        <div>
+          <label class="text-xs uppercase tracking-wider text-slate-400 block mb-1">Estabelecimento / Descrição</label>
+          <input name="nome" x-model="form.nome" maxlength="120" autocomplete="off"
+                 placeholder="Ex: Supermercado, Uber, Amazon…"
+                 class="w-full rounded-2xl bg-slate-900 border border-slate-700 px-4 py-3 text-sm outline-none select-text focus:border-rose-500">
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs uppercase tracking-wider text-slate-400 block mb-1">Categoria</label>
+            <select name="categoria_id" x-model="form.categoria_id"
+                    class="w-full rounded-2xl bg-slate-900 border border-slate-700 px-3 py-3 text-sm outline-none focus:border-rose-500">
+              <option value="">Automática</option>
+              <template x-for="c in categorias" :key="c.id">
+                <option :value="c.id" x-text="c.nome"></option>
+              </template>
+            </select>
+          </div>
+          <div>
+            <label class="text-xs uppercase tracking-wider text-slate-400 block mb-1">Data da Compra</label>
+            <input type="date" name="data" x-model="form.data" required
+                   class="w-full rounded-2xl bg-slate-900 border border-slate-700 px-3 py-3 text-sm outline-none focus:border-rose-500">
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 mt-2">
+          <button type="button" @click="open = false"
+                  class="px-4 py-3 rounded-2xl bg-slate-700 hover:bg-slate-600 text-sm font-semibold">
+            Cancelar
+          </button>
+          <button type="submit"
+                  class="flex-1 py-3 rounded-2xl bg-rose-600 hover:bg-rose-500 text-sm font-bold text-white shadow-lg">
+            Lançar na Fatura
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: Configurar Limite e Datas do Cartão (HTMX + Alpine.js)        -->
+  <!-- ===================================================================== -->
+  <div x-show="configOpen" x-cloak
+       x-transition.opacity
+       class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+       @keydown.escape.window="configOpen = false">
+    <div @click.outside="configOpen = false"
+         class="w-full max-w-md rounded-3xl bg-slate-800 border border-slate-700 p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-extrabold text-slate-100">⚙️ Configurar Cartão de Crédito</h2>
+        <button type="button" @click="configOpen = false" class="text-slate-400 hover:text-slate-200 text-xl leading-none">✕</button>
+      </div>
+
+      <form hx-post="/api/v1/credit-card/htmx/config"
+            hx-swap="none"
+            class="flex flex-col gap-4">
+        <input type="hidden" name="mes_atual" :value="mes">
+
+        <div>
+          <label class="text-xs uppercase tracking-wider text-slate-400 block mb-1">Nome do Cartão</label>
+          <input name="nome" x-model="config.nome" maxlength="80" required
+                 class="w-full rounded-2xl bg-slate-900 border border-slate-700 px-4 py-3 text-sm outline-none select-text focus:border-emerald-500">
+        </div>
+
+        <div>
+          <label class="text-xs uppercase tracking-wider text-slate-400 block mb-1">Limite Total (R$)</label>
+          <input name="limite_total" x-model="config.limite_total" inputmode="decimal" required
+                 class="w-full rounded-2xl bg-slate-900 border border-slate-700 px-4 py-3 text-lg font-bold outline-none select-text focus:border-emerald-500">
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-xs uppercase tracking-wider text-slate-400 block mb-1">Dia de Fechamento</label>
+            <input type="number" name="dia_fechamento" x-model="config.dia_fechamento" min="1" max="31" required
+                   class="w-full rounded-2xl bg-slate-900 border border-slate-700 px-4 py-3 text-sm font-bold outline-none select-text">
+          </div>
+          <div>
+            <label class="text-xs uppercase tracking-wider text-slate-400 block mb-1">Dia de Vencimento</label>
+            <input type="number" name="dia_vencimento" x-model="config.dia_vencimento" min="1" max="31" required
+                   class="w-full rounded-2xl bg-slate-900 border border-slate-700 px-4 py-3 text-sm font-bold outline-none select-text">
+          </div>
+        </div>
+
+        <p class="text-xs text-slate-400">
+          Compras realizadas após o <strong>Dia de Fechamento</strong> entram automaticamente na <strong>Próxima Fatura</strong>.
+        </p>
+
+        <div class="flex items-center justify-end gap-2 mt-1">
+          <button type="button" @click="configOpen = false"
+                  class="px-4 py-3 rounded-2xl bg-slate-700 hover:bg-slate-600 text-sm font-semibold">
+            Cancelar
+          </button>
+          <button type="submit"
+                  class="flex-1 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-sm font-bold text-white shadow-lg">
+            Salvar Configurações
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- TOAST NOTIFICATION (Canto Inferior Direito, some após 3s - Alpine.js)  -->
+  <!-- ===================================================================== -->
+  <div x-show="toast.visivel" x-cloak
+       x-transition:enter="transition ease-out duration-200"
+       x-transition:enter-start="opacity-0 translate-y-4"
+       x-transition:enter-end="opacity-100 translate-y-0"
+       x-transition:leave="transition ease-in duration-200"
+       x-transition:leave-start="opacity-100 translate-y-0"
+       x-transition:leave-end="opacity-0 translate-y-4"
+       class="fixed bottom-20 right-4 z-50 max-w-sm px-5 py-3.5 rounded-2xl shadow-2xl border flex items-center gap-3 text-sm font-semibold"
+       :class="toast.tipo === 'error'
+         ? 'bg-red-600 border-red-400 text-white'
+         : 'bg-emerald-600 border-emerald-400 text-white'">
+    <span x-text="toast.tipo === 'error' ? '⚠️' : '✅'"></span>
+    <span x-text="toast.mensagem"></span>
+  </div>
+
+  <!-- Barra de Navegação Inferior do PWA -->
+  <nav class="fixed bottom-0 inset-x-0 bg-slate-800/95 backdrop-blur border-t border-slate-700 pb-safe z-40">
+    <div class="max-w-md mx-auto grid grid-cols-6 text-[11px]">
+      <a href="/" class="py-3 flex flex-col items-center gap-1 text-slate-400 hover:text-slate-200">
+        <span class="text-xl">📊</span>Início
+      </a>
+      <a href="/?novo=saida" class="py-3 flex flex-col items-center gap-1 text-slate-400 hover:text-slate-200">
+        <span class="text-xl">➕</span>Lançar
+      </a>
+      <a href="/credit_card.html" class="py-3 flex flex-col items-center gap-1 text-rose-400 font-bold">
+        <span class="text-xl">💳</span>Cartão
+      </a>
+      <a href="/stats.html" class="py-3 flex flex-col items-center gap-1 text-slate-400 hover:text-slate-200">
+        <span class="text-xl">📈</span>Insights
+      </a>
+      <a href="/#auto" class="py-3 flex flex-col items-center gap-1 text-slate-400 hover:text-slate-200">
+        <span class="text-xl">⚡</span>Auto
+      </a>
+      <a href="/#fixas" class="py-3 flex flex-col items-center gap-1 text-slate-400 hover:text-slate-200">
+        <span class="text-xl">🔁</span>Fixas
+      </a>
+    </div>
+  </nav>
+
+  <script>
+    const TOKEN_KEY = "balanco_token";
+
+    // Injeta o JWT Bearer token em todas as requisições HTMX automaticamente
+    document.body.addEventListener("htmx:configRequest", (ev) => {
+      const tk = localStorage.getItem(TOKEN_KEY);
+      if (tk) ev.detail.headers["Authorization"] = `Bearer ${tk}`;
+    });
+
+    // Converte triggers enviados no header HX-Trigger em eventos de janela para o Alpine.js
+    document.body.addEventListener("showToast", (ev) => {
+      const det = ev.detail || {};
+      window.dispatchEvent(new CustomEvent("show-toast", {
+        detail: { message: det.message || "Operação concluída!", type: det.type || "success" },
+      }));
+    });
+    document.body.addEventListener("closeCreditModal", () => {
+      window.dispatchEvent(new CustomEvent("close-credit-modal"));
+    });
+    document.body.addEventListener("closeConfigModal", () => {
+      window.dispatchEvent(new CustomEvent("close-config-modal"));
+    });
+
+    // Trata erros 401/422 vindos do HTMX
+    document.body.addEventListener("htmx:responseError", (ev) => {
+      const xhr = ev.detail.xhr;
+      if (!xhr) return;
+      if (xhr.status === 401) {
+        localStorage.removeItem(TOKEN_KEY);
+        window.location.href = "/";
+        return;
+      }
+      let msg = "Erro ao processar solicitação.";
+      try {
+        const body = JSON.parse(xhr.responseText);
+        if (typeof body.detail === "string") msg = body.detail;
+      } catch (_) {}
+      window.dispatchEvent(new CustomEvent("show-toast", { detail: { message: msg, type: "error" } }));
+    });
+
+    function creditCardApp() {
+      const hoje = new Date();
+      const isoHoje = hoje.toISOString().slice(0, 10);
+      const mesPadrao = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}`;
+
+      return {
+        open: false,
+        configOpen: false,
+        mes: mesPadrao,
+        categorias: [],
+        form: { valor: "", nome: "", categoria_id: "", data: isoHoje },
+        config: { nome: "Cartão Principal", limite_total: "5000,00", dia_fechamento: 25, dia_vencimento: 5 },
+        toast: { visivel: false, mensagem: "", tipo: "success", timer: null },
+
+        async initApp() {
+          const tk = localStorage.getItem(TOKEN_KEY);
+          if (!tk) {
+            window.location.href = "/";
+            return;
+          }
+          // Carrega o painel inicial via HTMX
+          const elFiltro = document.getElementById("filtro-mes");
+          if (elFiltro && window.htmx) {
+            window.htmx.trigger(elFiltro, "carregarPainel");
+          }
+          // Busca categorias de saída e dados atuais do cartão para preencher os modais
+          try {
+            const [resCats, resSum] = await Promise.all([
+              fetch("/api/categorias", { headers: { Authorization: `Bearer ${tk}` } }),
+              fetch("/api/v1/credit-card/summary", { headers: { Authorization: `Bearer ${tk}` } }),
+            ]);
+            if (resCats.ok) {
+              const todas = await resCats.json();
+              this.categorias = todas.filter((c) => c.tipo === "saida");
+            }
+            if (resSum.ok) {
+              const s = await resSum.json();
+              this.config.nome = s.nome_cartao;
+              this.config.limite_total = Number(s.limite_total).toFixed(2).replace(".", ",");
+              this.config.dia_fechamento = s.dia_fechamento;
+              this.config.dia_vencimento = s.dia_vencimento;
+            }
+          } catch (_) {}
+        },
+
+        mudarMes(delta) {
+          const [a, m] = this.mes.split("-").map(Number);
+          const d = new Date(a, m - 1 + delta, 1);
+          this.mes = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+          this.$nextTick(() => {
+            const elFiltro = document.getElementById("filtro-mes");
+            if (elFiltro && window.htmx) window.htmx.trigger(elFiltro, "carregarPainel");
+          });
+        },
+
+        async abrirConfig() {
+          const tk = localStorage.getItem(TOKEN_KEY);
+          try {
+            const res = await fetch(`/api/v1/credit-card/summary?mes=${this.mes}`, {
+              headers: { Authorization: `Bearer ${tk}` },
+            });
+            if (res.ok) {
+              const s = await res.json();
+              this.config.nome = s.nome_cartao;
+              this.config.limite_total = Number(s.limite_total).toFixed(2).replace(".", ",");
+              this.config.dia_fechamento = s.dia_fechamento;
+              this.config.dia_vencimento = s.dia_vencimento;
+            }
+          } catch (_) {}
+          this.configOpen = true;
+        },
+
+        limparForm() {
+          this.form.valor = "";
+          this.form.nome = "";
+          this.form.categoria_id = "";
+        },
+
+        dispararToast(mensagem, tipo = "success") {
+          this.toast.mensagem = mensagem;
+          this.toast.tipo = tipo;
+          this.toast.visivel = true;
+          clearTimeout(this.toast.timer);
+          this.toast.timer = setTimeout(() => {
+            this.toast.visivel = false;
+          }, 3000);
+        },
+      };
+    }
+  </script>
+</body>
+</html>

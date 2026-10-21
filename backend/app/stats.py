@@ -54,7 +54,10 @@ def obter_estatisticas_mensais(
                     case(
                         (
                             (Transacao.tipo == SAIDA)
-                            & (Transacao.metodo_pagamento == "Cartão de Crédito"),
+                            & (
+                                (Transacao.metodo_pagamento == "Cartão de Crédito")
+                                | (Transacao.credit_card_id.is_not(None))
+                            ),
                             Transacao.valor_centavos,
                         ),
                         else_=0,

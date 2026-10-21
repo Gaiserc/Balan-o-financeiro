@@ -10,6 +10,7 @@ from . import models  # noqa: F401  (registra as tabelas no metadata)
 from .auth import auth_router
 from .categorizacao import semear
 from .config import carregar_settings
+from .credit_card import credit_card_router
 from .database import Base, SessionLocal, engine, migrar_esquema
 from .recorrencias import processar_recorrencias
 from .routes import router
@@ -45,6 +46,7 @@ def healthz():
 
 app.include_router(auth_router)
 app.include_router(stats_router)
+app.include_router(credit_card_router)
 app.include_router(router)
 # Frontend (PWA) servido na raiz — precisa vir depois das rotas /api
 app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")

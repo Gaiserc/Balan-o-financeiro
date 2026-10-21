@@ -49,6 +49,28 @@ class Categoria(Base):
     palavras_chave: Mapped[str] = mapped_column(Text, default="")
 
 
+class CreditCard(Base):
+    """Cartão de Crédito (entidade protagonista com controle de ciclo de fatura e limite)."""
+
+    __tablename__ = "cartoes_credito"
+    __table_args__ = (
+        CheckConstraint("limite_total_centavos > 0", name="ck_cartao_limite"),
+        CheckConstraint("dia_fechamento BETWEEN 1 AND 31", name="ck_cartao_fechamento"),
+        CheckConstraint("dia_vencimento BETWEEN 1 AND 31", name="ck_cartao_vencimento"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    nome: Mapped[str] = mapped_column(String(80), default="Cartão Principal")
+    limite_total_centavos: Mapped[int] = mapped_column(Integer, default=500_000)  # R$ 5.000,00
+    dia_fechamento: Mapped[int] = mapped_column(Integer, default=25)
+    dia_vencimento: Mapped[int] = mapped_column(Integer, default=5)
+    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    @property
+    def limite_total(self) -> float:
+        return self.limite_total_centavos / 100
+
+
 class Transacao(Base):
     __tablename__ = "transacoes"
     __table_args__ = (
@@ -76,9 +98,13 @@ class Transacao(Base):
     recorrencia_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("recorrencias.id", ondelete="SET NULL"), nullable=True
     )
+    credit_card_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("cartoes_credito.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     categoria: Mapped[Optional[Categoria]] = relationship(lazy="joined")
+    cartao: Mapped[Optional[CreditCard]] = relationship(lazy="joined")
 
     @property
     def valor(self) -> float:

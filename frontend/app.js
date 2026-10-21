@@ -83,9 +83,14 @@ async function render() {
 
 // ------------------------------ DASHBOARD ----------------------------------
 async function telaDashboard() {
-  const d = await api(`/api/dashboard?mes=${state.mes}`);
+  const [d, cc] = await Promise.all([
+    api(`/api/dashboard?mes=${state.mes}`),
+    api(`/api/v1/credit-card/summary?mes=${state.mes}`),
+  ]);
   const ok = d.status === "positivo";
   const ehMesAtual = state.mes === mesAtual();
+  const larguraLimite = Math.min(100, Math.max(0, cc.percentual_utilizado));
+  const corBarra = cc.alerta_limite ? "bg-red-500" : (cc.percentual_utilizado > 50 ? "bg-amber-500" : "bg-emerald-500");
 
   $app.innerHTML = `
     <header class="flex items-center justify-between py-4">
@@ -105,6 +110,51 @@ async function telaDashboard() {
         <a href="/stats.html?ano=${d.mes.split("-")[0]}&mes=${Number(d.mes.split("-")[1])}"
            class="inline-flex items-center gap-1.5 bg-white/15 hover:bg-white/25 rounded-full px-3.5 py-2 text-xs font-semibold">
           📈 Insights do mês
+        </a>
+      </div>
+    </section>
+
+    <!-- Seção Protagonista: Cartão de Crédito -->
+    <section class="mt-5 rounded-3xl bg-gradient-to-br from-slate-800 via-slate-800 to-rose-950/40 p-5 border border-rose-500/30 shadow-xl">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <span class="text-xs uppercase tracking-wider font-bold text-rose-400">💳 ${esc(cc.nome_cartao)}</span>
+          <p class="text-xs text-slate-400">Fecha em ${cc.dias_para_fechamento}d (dia ${cc.dia_fechamento}) · Vence dia ${cc.dia_vencimento}</p>
+        </div>
+        <a href="/credit_card.html" class="text-xs font-bold px-3 py-1.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30 hover:bg-rose-500/30">
+          Gerenciar →
+        </a>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3 mb-3">
+        <div class="rounded-2xl bg-slate-900/70 p-3 border border-slate-700/70">
+          <span class="text-[11px] uppercase tracking-wider text-slate-400">Fatura Atual</span>
+          <p class="text-xl font-extrabold text-rose-400 mt-0.5">${brl(cc.fatura_atual)}</p>
+        </div>
+        <div class="rounded-2xl bg-slate-900/70 p-3 border border-slate-700/70">
+          <span class="text-[11px] uppercase tracking-wider text-slate-400">Próxima Fatura</span>
+          <p class="text-xl font-extrabold text-amber-400 mt-0.5">${brl(cc.fatura_proxima)}</p>
+        </div>
+      </div>
+
+      <div class="flex justify-between text-xs mb-1">
+        <span class="${cc.alerta_limite ? "text-red-400 font-bold" : "text-slate-300"}">
+          Limite usado: ${brl(cc.limite_utilizado)} (${cc.percentual_utilizado}%)
+        </span>
+        <span class="text-emerald-400 font-semibold">Disp: ${brl(cc.limite_disponivel)}</span>
+      </div>
+      <div class="h-3 bg-slate-900 rounded-full overflow-hidden border border-slate-700/80 p-0.5">
+        <div class="h-full rounded-full ${corBarra}" style="width:${larguraLimite}%"></div>
+      </div>
+
+      <div class="mt-3 flex gap-2">
+        <button id="btn-rapido-cartao" type="button"
+          class="flex-1 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white shadow">
+          + Despesa no Cartão
+        </button>
+        <a href="/credit_card.html"
+          class="px-4 py-2.5 rounded-2xl bg-slate-700 hover:bg-slate-600 text-xs font-semibold text-slate-200">
+          Extrato / Modal SPA
         </a>
       </div>
     </section>
@@ -140,6 +190,13 @@ async function telaDashboard() {
 
   $("#mes-ant").onclick = () => { state.mes = mudarMes(state.mes, -1); render(); };
   $("#mes-prox").onclick = () => { if (!ehMesAtual) { state.mes = mudarMes(state.mes, 1); render(); } };
+  $("#btn-rapido-cartao").onclick = () => {
+    state.view = "lancar";
+    state.tipo = "saida";
+    state.catId = null;
+    state.metodo = "Cartão de Crédito";
+    render();
+  };
   document.querySelectorAll("[data-del]").forEach((li) => li.onclick = async () => {
     if (!confirm(`Apagar "${li.dataset.nome}"?`)) return;
     await api(`/api/transacoes/${li.dataset.del}`, { method: "DELETE" });

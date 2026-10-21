@@ -180,3 +180,65 @@ def test_monthly_stats_endpoint(client):
     html_res = client.get("/stats.html")
     assert html_res.status_code == 200 and "Chart.js" in html_res.text or "chart.js" in html_res.text
 
+
+def test_credit_card_cycles_and_htmx_oob(client):
+    # Configura cartão: Limite R$ 2.000,00, fecha dia 25, vence dia 5
+    r_cfg = client.put("/api/v1/credit-card/config", json={
+        "nome": "Nubank Ultravioleta",
+        "limite_total": 2000.0,
+        "dia_fechamento": 25,
+        "dia_vencimento": 5,
+    })
+    assert r_cfg.status_code == 200
+    card_id = r_cfg.json()["id"]
+
+    # Usa o ciclo de 2025-08 (fechamento em 25/08/2025):
+    # - Compra em 10/08/2025 (R$ 1.000,00) -> Fatura Atual (ciclo 26/07 a 25/08)
+    # - Compra em 25/08/2025 (R$ 300,00)  -> Fatura Atual (no dia do fechamento)
+    # - Compra em 26/08/2025 (R$ 400,00)  -> Próxima Fatura (após fechamento: ciclo 26/08 a 25/09)
+    client.post("/api/transacoes", json={
+        "tipo": "saida", "valor": 1000.0, "nome": "Passagem Aérea",
+        "credit_card_id": card_id, "data": "2025-08-10",
+    })
+    client.post("/api/transacoes", json={
+        "tipo": "saida", "valor": 300.0, "nome": "Jantar Aniversário",
+        "credit_card_id": card_id, "data": "2025-08-25",
+    })
+
+    # Testa submissão via HTMX (hx-post) para a compra do dia 26/08 (que também faz passar de 80% do limite: 1700/2000 = 85%)
+    r_htmx = client.post(
+        "/api/v1/credit-card/htmx/transactions",
+        data={
+            "valor": "400,00",
+            "nome": "Hotel Fazenda",
+            "data": "2025-08-26",
+            "mes_atual": "2025-08",
+        },
+    )
+    assert r_htmx.status_code == 200
+    assert 'hx-swap-oob="true"' in r_htmx.text
+    assert 'id="cc-limit-bar"' in r_htmx.text
+    assert 'id="cc-cards-summary"' in r_htmx.text
+    assert 'id="cc-transactions-container"' in r_htmx.text
+    assert "bg-red-500" in r_htmx.text  # 85% > 80% -> barra vermelha!
+    assert "HX-Trigger" in r_htmx.headers
+
+    # Verifica o endpoint JSON GET /api/v1/credit-card/summary
+    res = client.get("/api/v1/credit-card/summary?mes=2025-08")
+    assert res.status_code == 200
+    s = res.json()
+    assert s["limite_total"] == pytest.approx(2000.0)
+    assert s["fatura_atual"] == pytest.approx(1300.0)   # 1000 + 300
+    assert s["fatura_proxima"] == pytest.approx(400.0)  # compra do dia 26 caiu na próxima!
+    assert s["limite_utilizado"] >= 1700.0
+    assert s["alerta_limite"] is True
+    assert isinstance(s["dias_para_fechamento"], int)
+    assert isinstance(s["dias_para_vencimento"], int)
+    assert len(s["ultimas_transacoes_cartao"]) == 3
+
+    # Verifica página credit_card.html (SPA com HTMX + Alpine)
+    page = client.get("/credit_card.html")
+    assert page.status_code == 200
+    assert "htmx.org" in page.text and "alpinejs" in page.text
+
+

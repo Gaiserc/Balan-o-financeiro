@@ -20,7 +20,7 @@ from .auth import exigir_login
 from .categorizacao import Classificador, normalizar
 from .database import DB_PATH, get_db
 from .importador import ExtratoInvalido, ler_extrato
-from .models import ENTRADA, SAIDA, Categoria, Conta, Recorrencia, Transacao
+from .models import ENTRADA, SAIDA, Categoria, Conta, CreditCard, Recorrencia, Transacao
 from .parser_texto import TextoNaoReconhecido, interpretar_texto
 from .recorrencias import processar_recorrencias
 from .schemas import reais_para_centavos
@@ -39,8 +39,22 @@ def _transacao_out(t: Transacao) -> schemas.TransacaoOut:
         categoria=t.categoria.nome if t.categoria else None,
         cor=t.categoria.cor if t.categoria else None,
         data=t.data, origem=t.origem,
-        metodo_pagamento=t.metodo_pagamento or "Pix/Débito",
+        metodo_pagamento="Cartão de Crédito" if t.credit_card_id else (t.metodo_pagamento or "Pix/Débito"),
+        credit_card_id=t.credit_card_id,
     )
+
+
+def _resolver_cartao(db: Session, tipo: str, metodo: str, credit_card_id: int | None) -> tuple[str, str, int | None]:
+    """Se vinculada a um cartão (ou método 'Cartão de Crédito'), garante consistência como despesa de fatura."""
+    if credit_card_id is not None:
+        cartao = db.get(CreditCard, credit_card_id)
+        if cartao is None:
+            raise HTTPException(422, "Cartão de crédito informado não existe.")
+        return SAIDA, "Cartão de Crédito", cartao.id
+    if tipo == SAIDA and metodo == "Cartão de Crédito":
+        cid = db.scalar(select(CreditCard.id).order_by(CreditCard.id).limit(1))
+        return SAIDA, "Cartão de Crédito", cid
+    return tipo, metodo, None
 
 
 def _intervalo_mes(mes: str | None) -> tuple[str, date, date]:
@@ -120,9 +134,11 @@ def criar_transacao(dados: schemas.TransacaoIn, db: Session = Depends(get_db)):
         db.add(rec)
         db.flush()
     metodo = (dados.metodo_pagamento or "Pix/Débito").strip() or "Pix/Débito"
+    tipo_final, metodo_final, cc_id = _resolver_cartao(db, dados.tipo, metodo, dados.credit_card_id)
     t = Transacao(
-        tipo=dados.tipo, valor_centavos=centavos, nome=nome, categoria_id=categoria_id, data=data,
-        origem="manual", metodo_pagamento=metodo, recorrencia_id=rec.id if rec else None,
+        tipo=tipo_final, valor_centavos=centavos, nome=nome, categoria_id=categoria_id, data=data,
+        origem="manual", metodo_pagamento=metodo_final, credit_card_id=cc_id,
+        recorrencia_id=rec.id if rec else None,
     )
     db.add(t)
     db.commit()
@@ -158,9 +174,10 @@ def ler_texto(dados: schemas.TextoIn, db: Session = Depends(get_db)):
     h = _hash("texto", normalizar(dados.texto))
     if db.scalar(select(Transacao.id).where(Transacao.hash_externo == h)):
         raise HTTPException(409, "Esse texto já foi registrado antes.")
+    tipo_final, metodo_final, cc_id = _resolver_cartao(db, r.tipo, r.metodo_pagamento, None)
     t = Transacao(
-        tipo=r.tipo, valor_centavos=r.valor_centavos, nome=r.nome, categoria_id=categoria_id,
-        data=r.data, origem="texto", metodo_pagamento=r.metodo_pagamento, hash_externo=h,
+        tipo=tipo_final, valor_centavos=r.valor_centavos, nome=r.nome, categoria_id=categoria_id,
+        data=r.data, origem="texto", metodo_pagamento=metodo_final, credit_card_id=cc_id, hash_externo=h,
     )
     db.add(t)
     db.commit()
@@ -212,10 +229,14 @@ async def importar_extrato(
         cat_padrao = db.get(Categoria, cat_id) if cat_id else None
         if cat_padrao is None or not cat_padrao.palavras_chave:
             sem_categoria += 1
+        eh_cartao = bool(cartao and l.tipo == SAIDA)
+        _, metodo_imp, cc_id = _resolver_cartao(
+            db, l.tipo, "Cartão de Crédito" if eh_cartao else "Pix/Débito", None
+        )
         db.add(Transacao(
             tipo=l.tipo, valor_centavos=l.valor_centavos, nome=l.descricao[:120], categoria_id=cat_id,
             data=l.data, origem="importacao",
-            metodo_pagamento="Cartão de Crédito" if (cartao and l.tipo == SAIDA) else "Pix/Débito",
+            metodo_pagamento=metodo_imp, credit_card_id=cc_id,
             hash_externo=h,
         ))
         importadas += 1

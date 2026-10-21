@@ -4,10 +4,10 @@ from __future__ import annotations
 import re
 import unicodedata
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from .models import ENTRADA, SAIDA, Categoria, Conta
+from .models import ENTRADA, SAIDA, Categoria, Conta, CreditCard, Transacao
 
 CATEGORIA_PADRAO_SAIDA = "Outros"
 CATEGORIA_PADRAO_ENTRADA = "Outras entradas"
@@ -42,12 +42,32 @@ def normalizar(texto: str) -> str:
 
 
 def semear(db: Session) -> None:
-    """Cria categorias padrão e a conta principal na primeira execução."""
+    """Cria categorias padrão, conta principal e cartão de crédito inicial na primeira execução."""
     if db.scalar(select(Categoria.id).limit(1)) is None:
         for nome, tipo, cor, palavras in CATEGORIAS_INICIAIS:
             db.add(Categoria(nome=nome, tipo=tipo, cor=cor, palavras_chave=palavras))
     if db.scalar(select(Conta.id).limit(1)) is None:
         db.add(Conta())
+    cartao_id = db.scalar(select(CreditCard.id).order_by(CreditCard.id).limit(1))
+    if cartao_id is None:
+        cartao = CreditCard(
+            nome="Cartão Principal",
+            limite_total_centavos=500_000,  # R$ 5.000,00
+            dia_fechamento=25,
+            dia_vencimento=5,
+        )
+        db.add(cartao)
+        db.flush()
+        cartao_id = cartao.id
+    # Sincroniza transações antigas marcadas como 'Cartão de Crédito' mas sem credit_card_id
+    db.execute(
+        update(Transacao)
+        .where(
+            Transacao.metodo_pagamento == "Cartão de Crédito",
+            Transacao.credit_card_id.is_(None),
+        )
+        .values(credit_card_id=cartao_id)
+    )
     db.commit()
 
 

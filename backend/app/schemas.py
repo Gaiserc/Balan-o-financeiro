@@ -32,12 +32,13 @@ class CategoriaOut(BaseModel):
 
 
 class TransacaoIn(BaseModel):
-    tipo: Tipo
+    tipo: Tipo = "saida"
     valor: float = Field(gt=0, le=100_000_000)
     nome: Optional[str] = Field(default=None, max_length=120)
     categoria_id: Optional[int] = None
     data: Optional[date] = None
     metodo_pagamento: Optional[str] = Field(default="Pix/Débito", max_length=40)
+    credit_card_id: Optional[int] = None
     recorrente: bool = False  # "repetir todo mês"
 
 
@@ -52,6 +53,7 @@ class TransacaoOut(BaseModel):
     data: date
     origem: str
     metodo_pagamento: Optional[str] = "Pix/Débito"
+    credit_card_id: Optional[int] = None
 
 
 class TextoIn(BaseModel):
@@ -159,3 +161,38 @@ class MonthlyStatsResponse(BaseModel):
     taxa_economia_percentual: float
     gastos_por_categoria: list[CategoriaStatItem]
     top_5_despesas: list[TopDespesaOut]
+
+
+class CreditCardConfigIn(BaseModel):
+    nome: str = Field(default="Cartão Principal", min_length=1, max_length=80)
+    limite_total: float = Field(gt=0, le=100_000_000)
+    dia_fechamento: int = Field(ge=1, le=31)
+    dia_vencimento: int = Field(ge=1, le=31)
+
+
+class CreditCardOut(BaseModel):
+    id: int
+    nome: str
+    limite_total: float
+    dia_fechamento: int
+    dia_vencimento: int
+
+
+class CreditCardSummaryResponse(BaseModel):
+    card_id: int
+    nome_cartao: str
+    dia_fechamento: int
+    dia_vencimento: int
+    mes_referencia: str
+    inicio_ciclo_atual: date
+    fim_ciclo_atual: date
+    limite_total: float
+    limite_utilizado: float
+    limite_disponivel: float
+    percentual_utilizado: float
+    alerta_limite: bool
+    fatura_atual: float
+    fatura_proxima: float
+    dias_para_fechamento: int
+    dias_para_vencimento: int
+    ultimas_transacoes_cartao: list[TransacaoOut]
