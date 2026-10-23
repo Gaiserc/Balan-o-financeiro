@@ -45,7 +45,13 @@ def obter_estatisticas_mensais(
             ).label("receitas_centavos"),
             func.coalesce(
                 func.sum(
-                    case((Transacao.tipo == SAIDA, Transacao.valor_centavos), else_=0)
+                    case(
+                        (
+                            (Transacao.tipo == SAIDA) & (Transacao.origem != "pagamento_fatura"),
+                            Transacao.valor_centavos,
+                        ),
+                        else_=0,
+                    )
                 ),
                 0,
             ).label("despesas_centavos"),
@@ -94,6 +100,7 @@ def obter_estatisticas_mensais(
         .outerjoin(Categoria, Transacao.categoria_id == Categoria.id)
         .where(
             Transacao.tipo == SAIDA,
+            Transacao.origem != "pagamento_fatura",
             Transacao.data >= inicio,
             Transacao.data < fim,
         )
@@ -120,6 +127,7 @@ def obter_estatisticas_mensais(
         select(Transacao)
         .where(
             Transacao.tipo == SAIDA,
+            Transacao.origem != "pagamento_fatura",
             Transacao.data >= inicio,
             Transacao.data < fim,
         )

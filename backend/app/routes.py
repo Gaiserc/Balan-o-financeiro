@@ -41,6 +41,7 @@ def _transacao_out(t: Transacao) -> schemas.TransacaoOut:
         data=t.data, origem=t.origem,
         metodo_pagamento="Cartão de Crédito" if t.credit_card_id else (t.metodo_pagamento or "Pix/Débito"),
         credit_card_id=t.credit_card_id,
+        fatura_paga=bool(t.fatura_paga),
     )
 
 
@@ -332,27 +333,46 @@ def dashboard(mes: str | None = None, db: Session = Depends(get_db)):
     rotulo, inicio, fim = _intervalo_mes(mes)
 
     saldo_inicial = sum(db.scalars(select(Conta.saldo_inicial_centavos)))
-    liquido_anterior = db.scalar(
+    # No saldo da conta principal, compras no cartão (credit_card_id != None) só descontam
+    # através da transação 'Pagamento de Fatura' (credit_card_id == None) para não descontar 2x
+    liquido_anterior = int(db.scalar(
         select(func.coalesce(func.sum(case(
-            (Transacao.tipo == ENTRADA, Transacao.valor_centavos), else_=-Transacao.valor_centavos)), 0))
+            (Transacao.tipo == ENTRADA, Transacao.valor_centavos),
+            (Transacao.credit_card_id.is_(None), -Transacao.valor_centavos),
+            else_=0,
+        )), 0))
         .where(Transacao.data < inicio)
-    )
-    entradas = db.scalar(
+    ) or 0)
+    entradas = int(db.scalar(
         select(func.coalesce(func.sum(Transacao.valor_centavos), 0))
         .where(Transacao.tipo == ENTRADA, Transacao.data >= inicio, Transacao.data < fim)
-    )
+    ) or 0)
+    saidas_conta_mes = int(db.scalar(
+        select(func.coalesce(func.sum(Transacao.valor_centavos), 0))
+        .where(
+            Transacao.tipo == SAIDA,
+            Transacao.credit_card_id.is_(None),
+            Transacao.data >= inicio,
+            Transacao.data < fim,
+        )
+    ) or 0)
     por_cat = db.execute(
         select(Categoria.id, func.coalesce(Categoria.nome, "Sem categoria"),
                func.coalesce(Categoria.cor, "#64748b"), func.sum(Transacao.valor_centavos))
         .select_from(Transacao).outerjoin(Categoria, Transacao.categoria_id == Categoria.id)
-        .where(Transacao.tipo == SAIDA, Transacao.data >= inicio, Transacao.data < fim)
+        .where(
+            Transacao.tipo == SAIDA,
+            Transacao.origem != "pagamento_fatura",
+            Transacao.data >= inicio,
+            Transacao.data < fim,
+        )
         .group_by(Categoria.id).order_by(func.sum(Transacao.valor_centavos).desc())
     ).all()
-    gasto = sum(r[3] for r in por_cat)
+    gasto = sum((r[3] or 0) for r in por_cat)
 
     saldo_contas = saldo_inicial + liquido_anterior
     o_que_tenho = saldo_contas + entradas
-    sobra = o_que_tenho - gasto
+    sobra = o_que_tenho - saidas_conta_mes
     ultimas = db.scalars(
         select(Transacao).where(Transacao.data >= inicio, Transacao.data < fim)
         .order_by(Transacao.data.desc(), Transacao.id.desc()).limit(15)

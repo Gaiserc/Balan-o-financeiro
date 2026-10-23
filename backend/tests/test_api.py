@@ -239,6 +239,45 @@ def test_credit_card_cycles_and_htmx_oob(client):
     # Verifica página credit_card.html (SPA com HTMX + Alpine)
     page = client.get("/credit_card.html")
     assert page.status_code == 200
-    assert "htmx.org" in page.text and "alpinejs" in page.text
+    assert 'hx-get="/api/v1/credit-card/htmx/panel"' in page.text
+    assert 'hx-trigger="load"' in page.text
+
+    # Verifica se o painel HTMX responde 200 mesmo em um mês sem transações no cartão
+    r_vazio = client.get("/api/v1/credit-card/htmx/panel?mes=2024-01")
+    assert r_vazio.status_code == 200
+    assert 'id="cc-limit-bar"' in r_vazio.text
+
+    # Verifica saldo principal antes de pagar a fatura de 2025-08 (fatura_atual = R$ 1.300,00)
+    saldo_antes = client.get("/api/v1/credit-card/summary?mes=2025-08").json()["saldo_principal"]
+
+    # Testa POST /api/v1/credit-card/pay-invoice (pagamento da fatura atual de 2025-08)
+    r_pay = client.post(
+        "/api/v1/credit-card/pay-invoice",
+        data={"mes": "2025-08"},
+        headers={"HX-Request": "true"},
+    )
+    assert r_pay.status_code == 200
+    assert 'hx-swap-oob="true"' in r_pay.text
+    assert 'id="cc-main-balance"' in r_pay.text
+    assert 'id="cc-limit-bar"' in r_pay.text
+    assert 'id="cc-cards-summary"' in r_pay.text
+
+    # Após pagar a fatura de 2025-08:
+    # 1) fatura_atual zera (0.0)
+    # 2) fatura_proxima (R$ 400,00 do dia 26/08) continua intacta
+    # 3) saldo_principal diminui em R$ 1.300,00
+    # 4) transações do ciclo 2025-08 ficam com fatura_paga == True
+    s_depois = client.get("/api/v1/credit-card/summary?mes=2025-08").json()
+    assert s_depois["fatura_atual"] == pytest.approx(0.0)
+    assert s_depois["fatura_paga_ciclo"] == pytest.approx(1300.0)
+    assert s_depois["fatura_proxima"] == pytest.approx(400.0)
+    assert s_depois["saldo_principal"] == pytest.approx(saldo_antes - 1300.0)
+
+    pagas_ciclo = [
+        t for t in s_depois["ultimas_transacoes_cartao"]
+        if t["data"] <= "2025-08-25"
+    ]
+    assert len(pagas_ciclo) == 2 and all(t["fatura_paga"] is True for t in pagas_ciclo)
+
 
 

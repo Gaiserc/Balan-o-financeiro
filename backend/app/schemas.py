@@ -54,6 +54,7 @@ class TransacaoOut(BaseModel):
     origem: str
     metodo_pagamento: Optional[str] = "Pix/Débito"
     credit_card_id: Optional[int] = None
+    fatura_paga: bool = False
 
 
 class TextoIn(BaseModel):
@@ -193,6 +194,8 @@ class CreditCardSummaryResponse(BaseModel):
     alerta_limite: bool
     fatura_atual: float
     fatura_proxima: float
+    fatura_paga_ciclo: float = 0.0
+    saldo_principal: float = 0.0
     dias_para_fechamento: int
     dias_para_vencimento: int
     ultimas_transacoes_cartao: list[TransacaoOut]

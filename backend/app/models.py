@@ -101,6 +101,9 @@ class Transacao(Base):
     credit_card_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("cartoes_credito.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    fatura_paga: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="0", nullable=False
+    )
     criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     categoria: Mapped[Optional[Categoria]] = relationship(lazy="joined")

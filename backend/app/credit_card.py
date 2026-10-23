@@ -1,4 +1,4 @@
-"""Módulo dedicado ao Cartão de Crédito: regras de ciclo de fatura, API JSON e fragmentos HTMX (OOB)."""
+"""Módulo dedicado ao Cartão de Crédito: regras de ciclo de fatura, pagamento de fatura, API JSON e fragmentos HTMX (OOB)."""
 from __future__ import annotations
 
 import calendar
@@ -7,17 +7,17 @@ import re
 from datetime import date, datetime, timedelta
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Query, Response
-from fastapi.responses import HTMLResponse
-from jinja2 import Environment, BaseLoader
-from sqlalchemy import case, func, or_, select
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse, JSONResponse
+from jinja2 import BaseLoader, Environment
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from . import schemas
 from .auth import exigir_login
 from .categorizacao import Classificador
 from .database import get_db
-from .models import SAIDA, Categoria, CreditCard, Transacao
+from .models import ENTRADA, SAIDA, Categoria, Conta, CreditCard, Transacao
 from .recorrencias import processar_recorrencias
 from .routes import _transacao_out
 from .schemas import reais_para_centavos
@@ -34,7 +34,7 @@ _jinja_env.filters["brl"] = lambda v: (
     f"R$ {float(v or 0):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 )
 _jinja_env.filters["data_curta"] = lambda d: (
-    d.strftime("%d/%m/%Y") if hasattr(d, "strftime") else str(d)
+    d.strftime("%d/%m/%Y") if hasattr(d, "strftime") else str(d or "")
 )
 
 
@@ -44,7 +44,7 @@ _jinja_env.filters["data_curta"] = lambda d: (
 def _data_segura(ano: int, mes: int, dia: int) -> date:
     """Garante uma data válida mesmo em meses mais curtos (ex: dia 31 em fevereiro -> 28/29)."""
     ultimo_dia = calendar.monthrange(ano, mes)[1]
-    return date(ano, mes, min(max(1, dia), ultimo_dia))
+    return date(ano, mes, min(max(1, int(dia or 25)), ultimo_dia))
 
 
 def _mes_anterior(ano: int, mes: int) -> tuple[int, int]:
@@ -58,14 +58,7 @@ def _proximo_mes(ano: int, mes: int) -> tuple[int, int]:
 def calcular_ciclos_fatura(
     dia_fechamento: int, ano_ref: int, mes_ref: int
 ) -> tuple[date, date, date, date]:
-    """Calcula os intervalos [inicio_atual, fim_atual] e [inicio_proxima, fim_proxima].
-
-    Regra:
-    - O ciclo da Fatura Atual do mês `ano_ref/mes_ref` encerra no `dia_fechamento` desse mês
-      e inicia no dia seguinte ao fechamento do mês anterior.
-    - Compras realizadas após `fim_atual` (ex: dia 26 quando fecha dia 25) entram
-      automaticamente na Próxima Fatura (`inicio_proxima` até `fim_proxima`).
-    """
+    """Calcula os intervalos [inicio_atual, fim_atual] e [inicio_proxima, fim_proxima]."""
     ano_ant, mes_ant = _mes_anterior(ano_ref, mes_ref)
     ano_prox, mes_prox = _proximo_mes(ano_ref, mes_ref)
 
@@ -101,7 +94,7 @@ def calcular_dias_fechamento_vencimento(
         a_prox, m_prox = _proximo_mes(hoje.year, hoje.month)
         prox_vencimento = _data_segura(a_prox, m_prox, dia_vencimento)
 
-    return (prox_fechamento - hoje).days, (prox_vencimento - hoje).days
+    return max(0, (prox_fechamento - hoje).days), max(0, (prox_vencimento - hoje).days)
 
 
 def obter_ou_criar_cartao_padrao(db: Session, card_id: int | None = None) -> CreditCard:
@@ -126,12 +119,38 @@ def obter_ou_criar_cartao_padrao(db: Session, card_id: int | None = None) -> Cre
     return cartao
 
 
-def _parse_mes_referencia(mes: str | None, hoje: date, dia_fechamento: int) -> tuple[str, int, int]:
-    """Se `mes` não for informado, usa o mês vigente (ou se for informado AAAA-MM, valida)."""
-    if mes:
-        if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", mes):
+def calcular_saldo_principal_centavos(db: Session) -> int:
+    """Calcula o saldo geral disponível na conta principal (descontando faturas pagas e saídas em conta)."""
+    contas = db.scalars(select(Conta.saldo_inicial_centavos)).all()
+    saldo_inicial = sum(int(c or 0) for c in contas) if contas else 0
+
+    movimentacoes = db.scalar(
+        select(
+            func.coalesce(
+                func.sum(
+                    case(
+                        (Transacao.tipo == ENTRADA, Transacao.valor_centavos),
+                        (
+                            (Transacao.tipo == SAIDA) & (Transacao.credit_card_id.is_(None)),
+                            -Transacao.valor_centavos,
+                        ),
+                        else_=0,
+                    )
+                ),
+                0,
+            )
+        )
+    )
+    return saldo_inicial + int(movimentacoes or 0)
+
+
+def _parse_mes_referencia(mes: str | None, hoje: date) -> tuple[str, int, int]:
+    """Se `mes` não for informado ou vier vazio, usa o mês vigente."""
+    mes_limpo = (mes or "").strip()
+    if mes_limpo:
+        if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", mes_limpo):
             raise HTTPException(422, "Use o formato AAAA-MM no parâmetro 'mes'.")
-        ano, m = int(mes[:4]), int(mes[5:])
+        ano, m = int(mes_limpo[:4]), int(mes_limpo[5:])
         return f"{ano:04d}-{m:02d}", ano, m
     return f"{hoje.year:04d}-{hoje.month:02d}", hoje.year, hoje.month
 
@@ -142,12 +161,16 @@ def obter_resumo_cartao(
     card_id: int | None = None,
     hoje: date | None = None,
 ) -> schemas.CreditCardSummaryResponse:
-    """Calcula fatura atual, próxima fatura, limite utilizado/disponível e extrato do cartão via SQL."""
-    processar_recorrencias(db)
+    """Calcula fatura atual (em aberto), próxima fatura, limite utilizado/disponível e saldo principal."""
+    try:
+        processar_recorrencias(db)
+    except Exception:
+        pass
+
     hoje = hoje or date.today()
     cartao = obter_ou_criar_cartao_padrao(db, card_id)
 
-    rotulo_mes, ano_ref, mes_ref = _parse_mes_referencia(mes, hoje, cartao.dia_fechamento)
+    rotulo_mes, ano_ref, mes_ref = _parse_mes_referencia(mes, hoje)
     inicio_atual, fim_atual, inicio_proxima, fim_proxima = calcular_ciclos_fatura(
         cartao.dia_fechamento, ano_ref, mes_ref
     )
@@ -160,14 +183,16 @@ def obter_resumo_cartao(
         )
     )
 
-    # Agregação SQL eficiente em uma única consulta
+    # Agregação SQL segura (func.coalesce evita None quando o banco não tem transações)
     somas = db.execute(
         select(
             func.coalesce(
                 func.sum(
                     case(
                         (
-                            (Transacao.data >= inicio_atual) & (Transacao.data <= fim_atual),
+                            (Transacao.data >= inicio_atual)
+                            & (Transacao.data <= fim_atual)
+                            & (Transacao.fatura_paga.is_(False)),
                             Transacao.valor_centavos,
                         ),
                         else_=0,
@@ -179,7 +204,23 @@ def obter_resumo_cartao(
                 func.sum(
                     case(
                         (
-                            (Transacao.data >= inicio_proxima) & (Transacao.data <= fim_proxima),
+                            (Transacao.data >= inicio_atual)
+                            & (Transacao.data <= fim_atual)
+                            & (Transacao.fatura_paga.is_(True)),
+                            Transacao.valor_centavos,
+                        ),
+                        else_=0,
+                    )
+                ),
+                0,
+            ).label("fatura_paga_ciclo_centavos"),
+            func.coalesce(
+                func.sum(
+                    case(
+                        (
+                            (Transacao.data >= inicio_proxima)
+                            & (Transacao.data <= fim_proxima)
+                            & (Transacao.fatura_paga.is_(False)),
                             Transacao.valor_centavos,
                         ),
                         else_=0,
@@ -191,7 +232,8 @@ def obter_resumo_cartao(
                 func.sum(
                     case(
                         (
-                            Transacao.data > fim_atual,
+                            (Transacao.data > fim_atual)
+                            & (Transacao.fatura_paga.is_(False)),
                             Transacao.valor_centavos,
                         ),
                         else_=0,
@@ -203,29 +245,27 @@ def obter_resumo_cartao(
     ).one()
 
     fatura_atual_cent = int(somas.fatura_atual_centavos or 0)
+    fatura_paga_ciclo_cent = int(somas.fatura_paga_ciclo_centavos or 0)
     fatura_proxima_cent = int(somas.fatura_proxima_centavos or 0)
     faturas_futuras_cent = int(somas.faturas_futuras_centavos or 0)
 
-    # Limite utilizado = fatura atual + faturas futuras em aberto
+    # Limite utilizado = fatura atual em aberto + faturas futuras em aberto
     utilizado_cent = fatura_atual_cent + faturas_futuras_cent
-    disponivel_cent = cartao.limite_total_centavos - utilizado_cent
+    limite_total_cent = max(1, int(cartao.limite_total_centavos or 500_000))
+    disponivel_cent = limite_total_cent - utilizado_cent
 
-    limite_total = round(cartao.limite_total_centavos / 100, 2)
+    limite_total = round(limite_total_cent / 100, 2)
     limite_utilizado = round(utilizado_cent / 100, 2)
     limite_disponivel = round(disponivel_cent / 100, 2)
 
-    percentual_utilizado = (
-        round((utilizado_cent / cartao.limite_total_centavos) * 100, 1)
-        if cartao.limite_total_centavos > 0
-        else 0.0
-    )
+    percentual_utilizado = round((utilizado_cent / limite_total_cent) * 100, 1)
     alerta_limite = percentual_utilizado > 80.0
 
     dias_fech, dias_venc = calcular_dias_fechamento_vencimento(
         cartao.dia_fechamento, cartao.dia_vencimento, hoje
     )
+    saldo_principal_cent = calcular_saldo_principal_centavos(db)
 
-    # Lista as transações do cartão (do início do ciclo atual até o fim do próximo ciclo)
     transacoes_rows = db.scalars(
         select(Transacao)
         .where(
@@ -252,6 +292,8 @@ def obter_resumo_cartao(
         alerta_limite=alerta_limite,
         fatura_atual=round(fatura_atual_cent / 100, 2),
         fatura_proxima=round(fatura_proxima_cent / 100, 2),
+        fatura_paga_ciclo=round(fatura_paga_ciclo_cent / 100, 2),
+        saldo_principal=round(saldo_principal_cent / 100, 2),
         dias_para_fechamento=dias_fech,
         dias_para_vencimento=dias_venc,
         ultimas_transacoes_cartao=[_transacao_out(t) for t in transacoes_rows],
@@ -299,6 +341,21 @@ def atualizar_config_cartao(
 # --------------------------------------------------------------------------- #
 _TEMPLATE_FRAGMENTOS = _jinja_env.from_string(
     """
+<!-- 0. Card do Saldo Principal da Conta (Atualizado via OOB ao pagar a fatura) -->
+<section id="cc-main-balance" {% if oob %}hx-swap-oob="true"{% endif %}
+  class="mb-4 rounded-3xl bg-slate-800/90 px-5 py-3.5 border border-slate-700/80 flex items-center justify-between shadow-lg">
+  <div class="flex items-center gap-2.5">
+    <span class="text-xl">🏦</span>
+    <div>
+      <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-400 block">Saldo Principal da Conta</span>
+      <span class="text-xs text-slate-400">Descontado ao pagar a fatura</span>
+    </div>
+  </div>
+  <p id="cc-saldo-principal-valor" class="text-xl sm:text-2xl font-extrabold {% if s.saldo_principal < 0 %}text-red-400{% else %}text-emerald-400{% endif %}">
+    {{ s.saldo_principal | brl }}
+  </p>
+</section>
+
 <!-- 1. Barra de Progresso do Limite -->
 <section id="cc-limit-bar" {% if oob %}hx-swap-oob="true"{% endif %}
   class="rounded-3xl bg-slate-800 p-5 border border-slate-700/80 shadow-xl">
@@ -323,7 +380,7 @@ _TEMPLATE_FRAGMENTOS = _jinja_env.from_string(
   <!-- Progress Bar Tailwind (Vermelha se > 80%) -->
   <div class="w-full h-4 bg-slate-900 rounded-full overflow-hidden border border-slate-700/70 p-0.5">
     <div class="h-full rounded-full transition-all duration-500 {% if s.alerta_limite %}bg-red-500{% elif s.percentual_utilizado > 50 %}bg-amber-500{% else %}bg-emerald-500{% endif %}"
-         style="width: {{ [100, [0, s.percentual_utilizado] | max] | min }}%"></div>
+         style="width: {{ largura_barra }}%"></div>
   </div>
 
   <div class="flex items-center justify-between text-xs mt-2">
@@ -360,36 +417,73 @@ _TEMPLATE_FRAGMENTOS = _jinja_env.from_string(
     </span>
   </div>
 
-  <!-- Dupla de Cards: Fatura Atual vs Próxima Fatura -->
+  <!-- Dupla de Cards: Fatura Atual (com botão Pagar Fatura) vs Próxima Fatura -->
   <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-    <article class="rounded-3xl bg-gradient-to-br from-rose-600/25 to-slate-800 p-5 border border-rose-500/40 shadow-lg">
-      <div class="flex items-center justify-between">
-        <span class="text-xs uppercase tracking-wider font-semibold text-rose-200">Fatura Atual</span>
-        <span class="text-xs px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">
-          Ciclo {{ s.inicio_ciclo_atual.strftime('%d/%m') }} a {{ s.fim_ciclo_atual.strftime('%d/%m') }}
-        </span>
+    <article class="rounded-3xl bg-gradient-to-br from-rose-600/25 to-slate-800 p-5 border border-rose-500/40 shadow-lg flex flex-col justify-between">
+      <div>
+        <div class="flex items-center justify-between">
+          <span class="text-xs uppercase tracking-wider font-semibold text-rose-200">Fatura Atual</span>
+          <span class="text-xs px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">
+            Ciclo {{ s.inicio_ciclo_atual.strftime('%d/%m') }} a {{ s.fim_ciclo_atual.strftime('%d/%m') }}
+          </span>
+        </div>
+        <p id="cc-fatura-atual-valor" class="text-3xl font-extrabold {% if s.fatura_atual == 0 %}text-emerald-400{% else %}text-rose-400{% endif %} mt-2">
+          {{ s.fatura_atual | brl }}
+        </p>
+        <p class="text-xs text-slate-400 mt-1">
+          {% if s.fatura_paga_ciclo > 0 and s.fatura_atual == 0 %}
+            ✅ Fatura deste ciclo paga ({{ s.fatura_paga_ciclo | brl }})
+          {% else %}
+            Compras até dia {{ s.dia_fechamento }} entram nesta fatura
+          {% endif %}
+        </p>
       </div>
-      <p id="cc-fatura-atual-valor" class="text-3xl font-extrabold text-rose-400 mt-2">
-        {{ s.fatura_atual | brl }}
-      </p>
-      <p class="text-xs text-slate-400 mt-1">
-        Compras até dia {{ s.dia_fechamento }} entram nesta fatura
-      </p>
+
+      <!-- Botão Pagar Fatura Atual (HTMX hx-post + confirmação Alpine.js) -->
+      <div class="mt-4">
+        <button id="btn-pagar-fatura"
+                type="button"
+                hx-post="/api/v1/credit-card/pay-invoice"
+                hx-vals='{"mes": "{{ s.mes_referencia }}"}'
+                hx-swap="none"
+                x-on:click="if(!confirm('Pagar fatura atual?')) { event.preventDefault(); event.stopImmediatePropagation(); }"
+                {% if s.fatura_atual <= 0 %}disabled{% endif %}
+                class="w-full py-2.5 px-4 rounded-2xl text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-2
+                  {% if s.fatura_atual > 0 %}
+                    bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-950/50 cursor-pointer
+                  {% else %}
+                    bg-slate-700/60 text-slate-400 cursor-not-allowed
+                  {% endif %}">
+          {% if s.fatura_atual > 0 %}
+            💸 Pagar Fatura Atual ({{ s.fatura_atual | brl }})
+          {% elif s.fatura_paga_ciclo > 0 %}
+            ✅ Fatura Atual Paga
+          {% else %}
+            ✅ Fatura Atual Zerada
+          {% endif %}
+        </button>
+      </div>
     </article>
 
-    <article class="rounded-3xl bg-gradient-to-br from-amber-600/20 to-slate-800 p-5 border border-amber-500/30 shadow-lg">
-      <div class="flex items-center justify-between">
-        <span class="text-xs uppercase tracking-wider font-semibold text-amber-200">Próxima Fatura</span>
-        <span class="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
-          Após dia {{ s.dia_fechamento }}
-        </span>
+    <article class="rounded-3xl bg-gradient-to-br from-amber-600/20 to-slate-800 p-5 border border-amber-500/30 shadow-lg flex flex-col justify-between">
+      <div>
+        <div class="flex items-center justify-between">
+          <span class="text-xs uppercase tracking-wider font-semibold text-amber-200">Próxima Fatura</span>
+          <span class="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+            Após dia {{ s.dia_fechamento }}
+          </span>
+        </div>
+        <p id="cc-fatura-proxima-valor" class="text-3xl font-extrabold text-amber-400 mt-2">
+          {{ s.fatura_proxima | brl }}
+        </p>
+        <p class="text-xs text-slate-400 mt-1">
+          Compras após o fechamento caem no mês seguinte
+        </p>
       </div>
-      <p id="cc-fatura-proxima-valor" class="text-3xl font-extrabold text-amber-400 mt-2">
-        {{ s.fatura_proxima | brl }}
-      </p>
-      <p class="text-xs text-slate-400 mt-1">
-        Compras após o fechamento caem no mês seguinte
-      </p>
+      <div class="mt-4 pt-2 border-t border-slate-700/60 flex items-center justify-between text-xs text-slate-400">
+        <span>Vencimento todo dia {{ s.dia_vencimento }}</span>
+        <span>Faltam {{ s.dias_para_vencimento }} dias</span>
+      </div>
     </article>
   </div>
 </section>
@@ -413,7 +507,7 @@ _TEMPLATE_FRAGMENTOS = _jinja_env.from_string(
       <thead>
         <tr class="border-b border-slate-700 text-xs uppercase text-slate-400">
           <th class="py-2.5 pr-2">Compra / Categoria</th>
-          <th class="py-2.5 px-2">Ciclo</th>
+          <th class="py-2.5 px-2">Status / Ciclo</th>
           <th class="py-2.5 px-2 text-right">Data</th>
           <th class="py-2.5 pl-2 text-right">Valor</th>
           <th class="py-2.5 pl-2 text-right w-10"></th>
@@ -422,7 +516,7 @@ _TEMPLATE_FRAGMENTOS = _jinja_env.from_string(
       <tbody id="cc-transactions-tbody" class="divide-y divide-slate-700/70 text-sm">
         {% for t in s.ultimas_transacoes_cartao %}
         {% set eh_proxima = t.data > s.fim_ciclo_atual %}
-        <tr class="hover:bg-slate-700/30 transition-colors">
+        <tr class="hover:bg-slate-700/30 transition-colors {% if t.fatura_paga %}opacity-60{% endif %}">
           <td class="py-3 pr-2">
             <p class="font-semibold text-slate-100 truncate max-w-[160px] sm:max-w-xs">{{ t.nome }}</p>
             <div class="flex items-center gap-1.5 mt-0.5">
@@ -431,7 +525,11 @@ _TEMPLATE_FRAGMENTOS = _jinja_env.from_string(
             </div>
           </td>
           <td class="py-3 px-2">
-            {% if eh_proxima %}
+            {% if t.fatura_paga %}
+              <span class="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                ✅ Paga
+              </span>
+            {% elif eh_proxima %}
               <span class="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
                 Próxima
               </span>
@@ -442,7 +540,9 @@ _TEMPLATE_FRAGMENTOS = _jinja_env.from_string(
             {% endif %}
           </td>
           <td class="py-3 px-2 text-right text-xs text-slate-400 whitespace-nowrap">{{ t.data | data_curta }}</td>
-          <td class="py-3 pl-2 text-right font-bold text-rose-400 whitespace-nowrap">{{ t.valor | brl }}</td>
+          <td class="py-3 pl-2 text-right font-bold {% if t.fatura_paga %}text-emerald-400 line-through{% else %}text-rose-400{% endif %} whitespace-nowrap">
+            {{ t.valor | brl }}
+          </td>
           <td class="py-3 pl-2 text-right">
             <button type="button"
               hx-delete="/api/v1/credit-card/htmx/transactions/{{ t.id }}?mes={{ s.mes_referencia }}"
@@ -466,7 +566,8 @@ _TEMPLATE_FRAGMENTOS = _jinja_env.from_string(
 
 
 def _renderizar_fragmentos(resumo: schemas.CreditCardSummaryResponse, oob: bool) -> str:
-    return _TEMPLATE_FRAGMENTOS.render(s=resumo, oob=oob)
+    largura_barra = min(100.0, max(0.0, float(resumo.percentual_utilizado or 0.0)))
+    return _TEMPLATE_FRAGMENTOS.render(s=resumo, oob=oob, largura_barra=largura_barra)
 
 
 def _parse_valor_form(valor_str: str) -> float:
@@ -487,9 +588,92 @@ def htmx_credit_card_panel(
     mes: Optional[str] = Query(None),
     db: Session = Depends(get_db),
 ):
-    """Retorna o painel HTML do cartão para carregamento ou filtro assíncrono de mês (hx-get)."""
+    """Retorna o painel HTML do cartão para carregamento inicial (hx-trigger='load') ou filtro de mês."""
     resumo = obter_resumo_cartao(db, mes=mes)
-    return HTMLResponse(content=_renderizar_fragmentos(resumo, oob=False))
+    return HTMLResponse(content=_renderizar_fragmentos(resumo, oob=False), status_code=200)
+
+
+@credit_card_router.post("/pay-invoice")
+def pagar_fatura_atual(
+    request: Request,
+    mes: Optional[str] = Form(None),
+    mes_query: Optional[str] = Query(None, alias="mes"),
+    db: Session = Depends(get_db),
+):
+    """Marca as transações do ciclo atual como pagas (fatura_paga=True) e cria Despesa na conta principal."""
+    hoje = date.today()
+    mes_alvo = (mes or mes_query or "").strip() or None
+    cartao = obter_ou_criar_cartao_padrao(db)
+    rotulo_mes, ano_ref, mes_ref = _parse_mes_referencia(mes_alvo, hoje)
+    inicio_atual, fim_atual, _, _ = calcular_ciclos_fatura(
+        cartao.dia_fechamento, ano_ref, mes_ref
+    )
+
+    filtro_ciclo_aberto = (
+        (Transacao.tipo == SAIDA)
+        & (
+            (Transacao.credit_card_id == cartao.id)
+            | (
+                Transacao.credit_card_id.is_(None)
+                & (Transacao.metodo_pagamento == "Cartão de Crédito")
+            )
+        )
+        & (Transacao.data >= inicio_atual)
+        & (Transacao.data <= fim_atual)
+        & (Transacao.fatura_paga.is_(False))
+    )
+
+    pendentes = db.scalars(select(Transacao).where(filtro_ciclo_aberto)).all()
+    total_centavos = sum(int(t.valor_centavos or 0) for t in pendentes)
+
+    if total_centavos > 0:
+        # a) Atualiza todas as transações do ciclo atual para fatura_paga = True
+        for t in pendentes:
+            t.fatura_paga = True
+            if t.credit_card_id is None:
+                t.credit_card_id = cartao.id
+
+        # b) Cria automaticamente a transação de Despesa na conta principal para descontar do saldo geral
+        despesa_fatura = Transacao(
+            tipo=SAIDA,
+            valor_centavos=total_centavos,
+            nome=f"Pagamento de Fatura - {cartao.nome} ({rotulo_mes})",
+            categoria_id=None,
+            data=hoje,
+            origem="pagamento_fatura",
+            metodo_pagamento="Saldo em Conta",
+            credit_card_id=None,
+            fatura_paga=True,
+        )
+        db.add(despesa_fatura)
+        db.commit()
+        msg_toast = f"Fatura de {_jinja_env.filters['brl'](total_centavos / 100)} paga e descontada do saldo principal!"
+    else:
+        msg_toast = "A fatura atual já está paga/zerada."
+
+    resumo = obter_resumo_cartao(db, mes=rotulo_mes)
+
+    # Se o cliente pediu JSON explicitamente (ex: testes de API JSON), retorna JSON; caso contrário retorna OOB HTML para o HTMX
+    accept = request.headers.get("accept", "")
+    if "application/json" in accept and "HX-Request" not in request.headers:
+        return JSONResponse(
+            content={
+                "paga": total_centavos > 0,
+                "valor_pago": round(total_centavos / 100, 2),
+                "fatura_atual": resumo.fatura_atual,
+                "limite_utilizado": resumo.limite_utilizado,
+                "limite_disponivel": resumo.limite_disponivel,
+                "saldo_principal": resumo.saldo_principal,
+            }
+        )
+
+    html_oob = _renderizar_fragmentos(resumo, oob=True)
+    triggers = {"showToast": {"message": msg_toast, "type": "success"}}
+    return HTMLResponse(
+        content=html_oob,
+        status_code=200,
+        headers={"HX-Trigger": json.dumps(triggers)},
+    )
 
 
 @credit_card_router.post("/htmx/transactions", response_class=HTMLResponse)
@@ -531,6 +715,7 @@ def htmx_criar_transacao_cartao(
         origem="manual",
         metodo_pagamento="Cartão de Crédito",
         credit_card_id=cartao.id,
+        fatura_paga=False,
     )
     db.add(nova)
     db.commit()

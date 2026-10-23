@@ -13,6 +13,18 @@
   <!-- Stack SPA Leve: Tailwind CSS + HTMX + Alpine.js via CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+  <script>
+    // IMPORTANTE: Registrado no <head> ANTES do DOMContentLoaded para que o hx-trigger="load"
+    // já envie o token JWT no cabeçalho Authorization na primeira requisição!
+    const TOKEN_KEY = "balanco_token";
+    if (!localStorage.getItem(TOKEN_KEY)) {
+      window.location.replace("/");
+    }
+    document.addEventListener("htmx:configRequest", (ev) => {
+      const tk = localStorage.getItem(TOKEN_KEY);
+      if (tk) ev.detail.headers["Authorization"] = `Bearer ${tk}`;
+    });
+  </script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.3/dist/cdn.min.js"></script>
   <style>
     [x-cloak] { display: none !important; }
@@ -64,7 +76,7 @@
             hx-get="/api/v1/credit-card/htmx/panel"
             hx-target="#cc-dashboard-wrapper"
             hx-swap="innerHTML"
-            hx-trigger="change, carregarPainel"
+            hx-trigger="change"
             class="bg-slate-900 text-slate-100 text-xs sm:text-sm font-semibold rounded-xl px-3 py-1.5 outline-none border border-slate-700 focus:border-rose-500">
 
           <button type="button" @click="mudarMes(1)"
@@ -73,9 +85,13 @@
       </div>
     </header>
 
-    <!-- Wrapper Dinâmico (Atualizado via hx-get no filtro de mês ou via hx-swap-oob após POST/DELETE) -->
-    <div id="cc-dashboard-wrapper" class="mt-2">
-      <div class="rounded-3xl bg-slate-800 p-8 text-center text-slate-400 text-sm animate-pulse">
+    <!-- Wrapper Dinâmico com hx-get e hx-trigger="load" direto na div -->
+    <div id="cc-dashboard-wrapper"
+         class="mt-2"
+         hx-get="/api/v1/credit-card/htmx/panel"
+         hx-trigger="load"
+         hx-swap="innerHTML">
+      <div id="cc-loading-placeholder" class="rounded-3xl bg-slate-800 p-8 text-center text-slate-400 text-sm animate-pulse">
         Carregando dados da fatura e limite do cartão…
       </div>
     </div>
@@ -255,30 +271,22 @@
   </nav>
 
   <script>
-    const TOKEN_KEY = "balanco_token";
-
-    // Injeta o JWT Bearer token em todas as requisições HTMX automaticamente
-    document.body.addEventListener("htmx:configRequest", (ev) => {
-      const tk = localStorage.getItem(TOKEN_KEY);
-      if (tk) ev.detail.headers["Authorization"] = `Bearer ${tk}`;
-    });
-
     // Converte triggers enviados no header HX-Trigger em eventos de janela para o Alpine.js
-    document.body.addEventListener("showToast", (ev) => {
+    document.addEventListener("showToast", (ev) => {
       const det = ev.detail || {};
       window.dispatchEvent(new CustomEvent("show-toast", {
         detail: { message: det.message || "Operação concluída!", type: det.type || "success" },
       }));
     });
-    document.body.addEventListener("closeCreditModal", () => {
+    document.addEventListener("closeCreditModal", () => {
       window.dispatchEvent(new CustomEvent("close-credit-modal"));
     });
-    document.body.addEventListener("closeConfigModal", () => {
+    document.addEventListener("closeConfigModal", () => {
       window.dispatchEvent(new CustomEvent("close-config-modal"));
     });
 
     // Trata erros 401/422 vindos do HTMX
-    document.body.addEventListener("htmx:responseError", (ev) => {
+    document.addEventListener("htmx:responseError", (ev) => {
       const xhr = ev.detail.xhr;
       if (!xhr) return;
       if (xhr.status === 401) {
@@ -308,22 +316,49 @@
         config: { nome: "Cartão Principal", limite_total: "5000,00", dia_fechamento: 25, dia_vencimento: 5 },
         toast: { visivel: false, mensagem: "", tipo: "success", timer: null },
 
+        async carregarPainelManual() {
+          const tk = localStorage.getItem(TOKEN_KEY);
+          if (!tk) return;
+          try {
+            const res = await fetch(`/api/v1/credit-card/htmx/panel?mes=${encodeURIComponent(this.mes)}`, {
+              headers: { Authorization: `Bearer ${tk}` },
+            });
+            if (res.status === 401) {
+              localStorage.removeItem(TOKEN_KEY);
+              window.location.href = "/";
+              return;
+            }
+            if (res.ok) {
+              const html = await res.text();
+              const wrapper = document.getElementById("cc-dashboard-wrapper");
+              if (wrapper) {
+                wrapper.innerHTML = html;
+                if (window.htmx) window.htmx.process(wrapper);
+                if (window.Alpine) window.Alpine.initTree(wrapper);
+              }
+            }
+          } catch (_) {}
+        },
+
         async initApp() {
           const tk = localStorage.getItem(TOKEN_KEY);
           if (!tk) {
             window.location.href = "/";
             return;
           }
-          // Carrega o painel inicial via HTMX
-          const elFiltro = document.getElementById("filtro-mes");
-          if (elFiltro && window.htmx) {
-            window.htmx.trigger(elFiltro, "carregarPainel");
-          }
-          // Busca categorias de saída e dados atuais do cartão para preencher os modais
+
+          // Fallback de segurança: se o hx-trigger="load" ainda não tiver trocado o placeholder em 350ms,
+          // busca o painel diretamente via fetch para nunca travar em "Carregando..."
+          setTimeout(() => {
+            if (document.getElementById("cc-loading-placeholder")) {
+              this.carregarPainelManual();
+            }
+          }, 350);
+
           try {
             const [resCats, resSum] = await Promise.all([
               fetch("/api/categorias", { headers: { Authorization: `Bearer ${tk}` } }),
-              fetch("/api/v1/credit-card/summary", { headers: { Authorization: `Bearer ${tk}` } }),
+              fetch(`/api/v1/credit-card/summary?mes=${this.mes}`, { headers: { Authorization: `Bearer ${tk}` } }),
             ]);
             if (resCats.ok) {
               const todas = await resCats.json();
@@ -345,7 +380,11 @@
           this.mes = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
           this.$nextTick(() => {
             const elFiltro = document.getElementById("filtro-mes");
-            if (elFiltro && window.htmx) window.htmx.trigger(elFiltro, "carregarPainel");
+            if (elFiltro && window.htmx) {
+              window.htmx.trigger(elFiltro, "change");
+            } else {
+              this.carregarPainelManual();
+            }
           });
         },
 

@@ -50,6 +50,12 @@ def migrar_esquema() -> None:
                     "ALTER TABLE transacoes ADD COLUMN credit_card_id INTEGER REFERENCES cartoes_credito(id) ON DELETE SET NULL"
                 )
             )
+        if "fatura_paga" not in colunas:
+            conn.execute(
+                text(
+                    "ALTER TABLE transacoes ADD COLUMN fatura_paga BOOLEAN NOT NULL DEFAULT 0"
+                )
+            )
 
 
 def get_db():
