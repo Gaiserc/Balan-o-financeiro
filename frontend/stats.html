@@ -13,29 +13,41 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <style>
+    :root { --btn-color: {{ settings.button_color }}; }
     html, body { overscroll-behavior-y: contain; -webkit-tap-highlight-color: transparent; }
     .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
     .pt-safe { padding-top: env(safe-area-inset-top); }
     button:active { transform: scale(.97); }
   </style>
 </head>
-<body class="bg-slate-900 text-slate-100 min-h-screen select-none">
-  <main class="max-w-2xl mx-auto px-4 pt-safe pb-28">
+<body class="bg-slate-950 text-white min-h-screen select-none relative"
+      style="background-image: url('{{ settings.background_gif_url }}'); background-size: cover; background-attachment: fixed; background-position: center; --btn-color: {{ settings.button_color }};">
+
+  <div class="fixed inset-0 bg-slate-950/65 pointer-events-none z-0"></div>
+
+  <main class="relative z-10 max-w-2xl mx-auto px-4 pt-safe pb-28">
     <!-- Cabeçalho + Seletor de Mês/Ano -->
-    <header class="pt-4 pb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-      <div class="flex items-center justify-between">
-        <div>
-          <a href="/" class="text-xs text-emerald-400 hover:underline inline-flex items-center gap-1">← Voltar ao Início</a>
-          <h1 class="text-xl font-extrabold tracking-tight mt-0.5">📈 Estatísticas &amp; Insights</h1>
+    <header class="pt-4 pb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-gray-900/60 backdrop-blur-md border border-white/10 text-white rounded-3xl p-4 mt-3 shadow-xl">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <img src="{{ settings.avatar_url }}" alt="Avatar"
+               class="w-11 h-11 rounded-full object-cover border-2 shadow-md"
+               style="border-color: var(--btn-color, {{ settings.button_color }})">
+          <div>
+            <a href="/" class="text-xs text-emerald-400 hover:underline inline-flex items-center gap-1">← Voltar ao Início</a>
+            <h1 class="text-xl font-extrabold tracking-tight">📈 Estatísticas &amp; Insights</h1>
+          </div>
         </div>
+        <a href="/settings.html" title="Personalizar Perfil"
+           class="sm:hidden p-2.5 rounded-2xl bg-gray-900/70 border border-white/15 text-xs">⚙️</a>
       </div>
 
       <!-- Seletor de Mês e Ano -->
-      <div class="flex items-center gap-2 bg-slate-800 p-1.5 rounded-2xl border border-slate-700/80 self-start sm:self-auto">
+      <div class="flex items-center gap-2 bg-gray-950/60 p-1.5 rounded-2xl border border-white/10 self-start sm:self-auto">
         <button id="btn-mes-ant" type="button" title="Mês anterior"
-          class="w-9 h-9 rounded-xl bg-slate-700/70 hover:bg-slate-700 text-lg font-bold flex items-center justify-center">‹</button>
+          class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-lg font-bold flex items-center justify-center">‹</button>
         <select id="select-mes" aria-label="Mês"
-          class="bg-slate-900 text-slate-100 text-sm font-semibold rounded-xl px-3 py-2 outline-none border border-slate-700 focus:border-emerald-500">
+          class="bg-gray-950/80 text-white text-sm font-semibold rounded-xl px-3 py-2 outline-none border border-white/15 focus:border-emerald-500">
           <option value="1">Janeiro</option>
           <option value="2">Fevereiro</option>
           <option value="3">Março</option>
@@ -50,67 +62,67 @@
           <option value="12">Dezembro</option>
         </select>
         <select id="select-ano" aria-label="Ano"
-          class="bg-slate-900 text-slate-100 text-sm font-semibold rounded-xl px-3 py-2 outline-none border border-slate-700 focus:border-emerald-500">
+          class="bg-gray-950/80 text-white text-sm font-semibold rounded-xl px-3 py-2 outline-none border border-white/15 focus:border-emerald-500">
         </select>
         <button id="btn-mes-prox" type="button" title="Próximo mês"
-          class="w-9 h-9 rounded-xl bg-slate-700/70 hover:bg-slate-700 text-lg font-bold flex items-center justify-center">›</button>
+          class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-lg font-bold flex items-center justify-center">›</button>
       </div>
     </header>
 
     <!-- Estado de erro / carregamento -->
-    <div id="alerta-erro" class="hidden my-3 rounded-2xl bg-red-950/80 border border-red-700 px-4 py-3 text-sm text-red-200"></div>
+    <div id="alerta-erro" class="hidden my-3 rounded-2xl bg-red-950/80 backdrop-blur-md border border-red-700 px-4 py-3 text-sm text-red-200"></div>
 
     <!-- 4 Cards de Destaque no Topo -->
-    <section class="grid grid-cols-2 gap-3 mt-2">
+    <section class="grid grid-cols-2 gap-3 mt-3">
       <!-- Card 1: Saldo Líquido (Verde / Vermelho) -->
-      <article id="card-saldo" class="rounded-3xl p-4 shadow-lg border transition-colors bg-emerald-600/20 border-emerald-500/40">
+      <article id="card-saldo" class="rounded-3xl p-4 shadow-lg backdrop-blur-md border transition-colors bg-emerald-600/20 border-emerald-500/40">
         <div class="flex items-center justify-between">
           <span class="text-xs uppercase tracking-wider font-semibold text-slate-300">Saldo Líquido</span>
           <span id="icone-saldo" class="text-lg">🟢</span>
         </div>
         <p id="val-saldo" class="text-2xl sm:text-3xl font-extrabold mt-1 text-emerald-400">R$ 0,00</p>
-        <p id="sub-receitas" class="text-xs text-slate-400 mt-1">Receitas: R$ 0,00</p>
+        <p id="sub-receitas" class="text-xs text-slate-300 mt-1">Receitas: R$ 0,00</p>
       </article>
 
       <!-- Card 2: Taxa de Economia (%) -->
-      <article class="rounded-3xl bg-slate-800 p-4 shadow-lg border border-slate-700/80">
+      <article class="rounded-3xl bg-gray-900/60 backdrop-blur-md p-4 shadow-lg border border-white/10 text-white">
         <div class="flex items-center justify-between">
-          <span class="text-xs uppercase tracking-wider font-semibold text-slate-400">Economia (%)</span>
+          <span class="text-xs uppercase tracking-wider font-semibold text-slate-300">Economia (%)</span>
           <span class="text-lg">🐷</span>
         </div>
         <p id="val-economia" class="text-2xl sm:text-3xl font-extrabold mt-1 text-sky-400">0,0%</p>
-        <div class="h-1.5 bg-slate-700 rounded-full mt-2 overflow-hidden">
+        <div class="h-1.5 bg-white/10 rounded-full mt-2 overflow-hidden">
           <div id="bar-economia" class="h-full bg-sky-500 rounded-full transition-all duration-300" style="width: 0%"></div>
         </div>
       </article>
 
       <!-- Card 3: Gastos Gerais -->
-      <article class="rounded-3xl bg-slate-800 p-4 shadow-lg border border-slate-700/80">
+      <article class="rounded-3xl bg-gray-900/60 backdrop-blur-md p-4 shadow-lg border border-white/10 text-white">
         <div class="flex items-center justify-between">
-          <span class="text-xs uppercase tracking-wider font-semibold text-slate-400">Gastos Gerais</span>
+          <span class="text-xs uppercase tracking-wider font-semibold text-slate-300">Gastos Gerais</span>
           <span class="text-lg">💸</span>
         </div>
         <p id="val-despesas" class="text-2xl sm:text-3xl font-extrabold mt-1 text-rose-400">R$ 0,00</p>
-        <p class="text-xs text-slate-400 mt-1">Total de saídas no mês</p>
+        <p class="text-xs text-slate-300 mt-1">Total de saídas no mês</p>
       </article>
 
       <!-- Card 4: Fatura do Cartão -->
-      <article class="rounded-3xl bg-slate-800 p-4 shadow-lg border border-slate-700/80">
+      <article class="rounded-3xl bg-gray-900/60 backdrop-blur-md p-4 shadow-lg border border-white/10 text-white">
         <div class="flex items-center justify-between">
-          <span class="text-xs uppercase tracking-wider font-semibold text-slate-400">Fatura do Cartão</span>
+          <span class="text-xs uppercase tracking-wider font-semibold text-slate-300">Fatura do Cartão</span>
           <span class="text-lg">💳</span>
         </div>
         <p id="val-cartao" class="text-2xl sm:text-3xl font-extrabold mt-1 text-amber-400">R$ 0,00</p>
-        <p id="sub-cartao" class="text-xs text-slate-400 mt-1">No Cartão de Crédito</p>
+        <p id="sub-cartao" class="text-xs text-slate-300 mt-1">No Cartão de Crédito</p>
       </article>
     </section>
 
     <!-- Gráfico de Rosca (Doughnut) - Gastos por Categoria -->
-    <section class="mt-5 rounded-3xl bg-slate-800 p-5 border border-slate-700/80 shadow-lg">
+    <section class="mt-5 rounded-3xl bg-gray-900/60 backdrop-blur-md p-5 border border-white/10 text-white shadow-lg">
       <div class="flex items-center justify-between mb-4">
         <div>
-          <h2 class="text-sm uppercase tracking-wider font-semibold text-slate-300">Gastos por Categoria</h2>
-          <p class="text-xs text-slate-400">Distribuição proporcional das despesas do mês</p>
+          <h2 class="text-sm uppercase tracking-wider font-semibold text-slate-200">Gastos por Categoria</h2>
+          <p class="text-xs text-slate-300">Distribuição proporcional das despesas do mês</p>
         </div>
       </div>
 
@@ -121,25 +133,25 @@
         <ul id="legenda-categorias" class="space-y-2.5 text-sm"></ul>
       </div>
 
-      <p id="grafico-vazio" class="hidden py-10 text-center text-slate-500 text-sm">
+      <p id="grafico-vazio" class="hidden py-10 text-center text-slate-400 text-sm">
         Nenhuma despesa registrada neste mês para exibir o gráfico.
       </p>
     </section>
 
     <!-- Top 5 Despesas Mais Altas do Mês -->
-    <section class="mt-5 rounded-3xl bg-slate-800 p-5 border border-slate-700/80 shadow-lg">
+    <section class="mt-5 rounded-3xl bg-gray-900/60 backdrop-blur-md p-5 border border-white/10 text-white shadow-lg">
       <div class="flex items-center justify-between mb-3">
         <div>
-          <h2 class="text-sm uppercase tracking-wider font-semibold text-slate-300">Top 5 Maiores Despesas</h2>
-          <p class="text-xs text-slate-400">Transações de saída mais altas do período</p>
+          <h2 class="text-sm uppercase tracking-wider font-semibold text-slate-200">Top 5 Maiores Despesas</h2>
+          <p class="text-xs text-slate-300">Transações de saída mais altas do período</p>
         </div>
-        <span class="text-xs px-2.5 py-1 rounded-full bg-slate-700 text-slate-300 font-medium">Top 5</span>
+        <span class="text-xs px-2.5 py-1 rounded-full bg-white/10 text-slate-200 font-medium">Top 5</span>
       </div>
 
       <div class="overflow-x-auto">
         <table id="tabela-top5" class="w-full text-left border-collapse">
           <thead>
-            <tr class="border-b border-slate-700 text-xs uppercase text-slate-400">
+            <tr class="border-b border-white/10 text-xs uppercase text-slate-300">
               <th class="py-2.5 pr-2">#</th>
               <th class="py-2.5 px-2">Descrição / Categoria</th>
               <th class="py-2.5 px-2 hidden sm:table-cell">Método</th>
@@ -147,18 +159,18 @@
               <th class="py-2.5 pl-2 text-right">Valor</th>
             </tr>
           </thead>
-          <tbody id="lista-top5" class="divide-y divide-slate-700/70 text-sm"></tbody>
+          <tbody id="lista-top5" class="divide-y divide-white/10 text-sm"></tbody>
         </table>
       </div>
 
-      <p id="top5-vazio" class="hidden py-6 text-center text-slate-500 text-sm">
+      <p id="top5-vazio" class="hidden py-6 text-center text-slate-400 text-sm">
         Nenhuma despesa registrada neste mês.
       </p>
     </section>
   </main>
 
   <!-- Barra de Navegação Inferior do PWA -->
-  <nav class="fixed bottom-0 inset-x-0 bg-slate-800/95 backdrop-blur border-t border-slate-700 pb-safe z-40">
+  <nav class="fixed bottom-0 inset-x-0 bg-gray-900/60 backdrop-blur-md border-t border-white/10 text-white pb-safe z-40">
     <div class="max-w-md mx-auto grid grid-cols-6 text-[11px]">
       <a href="/" class="py-3 flex flex-col items-center gap-1 text-slate-400 hover:text-slate-200">
         <span class="text-xl">📊</span>Início
@@ -175,8 +187,8 @@
       <a href="/#auto" class="py-3 flex flex-col items-center gap-1 text-slate-400 hover:text-slate-200">
         <span class="text-xl">⚡</span>Auto
       </a>
-      <a href="/#fixas" class="py-3 flex flex-col items-center gap-1 text-slate-400 hover:text-slate-200">
-        <span class="text-xl">🔁</span>Fixas
+      <a href="/settings.html" class="py-3 flex flex-col items-center gap-1 text-slate-400 hover:text-white">
+        <span class="text-xl">⚙️</span>Config
       </a>
     </div>
   </nav>

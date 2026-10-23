@@ -12,28 +12,74 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
+    :root { --btn-color: {{ settings.button_color }}; }
     html, body { overscroll-behavior-y: contain; -webkit-tap-highlight-color: transparent; }
     .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
     .pt-safe { padding-top: env(safe-area-inset-top); }
+    .btn-dynamic { background-color: var(--btn-color, #10b981); }
+    .text-dynamic { color: var(--btn-color, #10b981); }
+    .ring-dynamic { border-color: var(--btn-color, #10b981); box-shadow: 0 0 14px color-mix(in srgb, var(--btn-color, #10b981) 50%, transparent); }
     button:active { transform: scale(.97); }
   </style>
+  <script>
+    window.__INITIAL_SETTINGS__ = {
+      nome_exibicao: "{{ settings.nome_exibicao }}",
+      titulo_perfil: "{{ settings.titulo_perfil }}",
+      avatar_url: "{{ settings.avatar_url }}",
+      background_gif_url: "{{ settings.background_gif_url }}",
+      button_color: "{{ settings.button_color }}"
+    };
+  </script>
 </head>
-<body class="bg-slate-900 text-slate-100 min-h-screen select-none">
-  <main id="app" class="max-w-md mx-auto px-4 pt-safe pb-28"></main>
+<body class="bg-slate-950 text-white min-h-screen select-none"
+      style="background-image: url('{{ settings.background_gif_url }}'); background-size: cover; background-position: center; background-attachment: fixed;">
+  <div class="min-h-screen bg-slate-950/50 backdrop-blur-[1px]">
+    <!-- Cabeçalho Estilo Perfil da Steam (Visível quando logado) -->
+    <header id="steam-header" class="hidden max-w-md mx-auto px-4 pt-safe">
+      <div class="mt-3 rounded-3xl bg-gray-900/60 backdrop-blur-md border border-white/10 text-white px-4 py-3 flex items-center justify-between shadow-xl">
+        <div class="flex items-center gap-3 min-w-0">
+          <a href="/settings.html" class="relative shrink-0 group" title="Personalizar Perfil">
+            <img id="steam-avatar" src="{{ settings.avatar_url }}" alt="Avatar"
+                 class="w-12 h-12 rounded-full object-cover border-2 ring-dynamic bg-slate-800">
+            <span class="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-slate-900 btn-dynamic"></span>
+          </a>
+          <div class="min-w-0">
+            <p class="text-sm font-extrabold truncate">
+              Olá, <span id="steam-name">{{ settings.nome_exibicao }}</span>
+            </p>
+            <p id="steam-title" class="text-[11px] text-slate-300 truncate">{{ settings.titulo_perfil }}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" id="btn-fixas-top" title="Contas Fixas"
+                  class="w-9 h-9 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/10 flex items-center justify-center text-base">
+            🔁
+          </button>
+          <a href="/settings.html" title="Configurações e Estilo Steam"
+             class="w-9 h-9 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/10 flex items-center justify-center text-base">
+            ⚙️
+          </a>
+        </div>
+      </div>
+    </header>
 
-  <nav id="nav" class="hidden fixed bottom-0 inset-x-0 bg-slate-800/95 backdrop-blur border-t border-slate-700 pb-safe">
+    <main id="app" class="max-w-md mx-auto px-4 pb-28"></main>
+  </div>
+
+  <!-- Menu Inferior com Glassmorphism -->
+  <nav id="nav" class="hidden fixed bottom-0 inset-x-0 bg-gray-900/60 backdrop-blur-md border-t border-white/10 text-white pb-safe z-40">
     <div class="max-w-md mx-auto grid grid-cols-6 text-[11px]">
       <button data-nav="dashboard" class="py-3 flex flex-col items-center gap-1"><span class="text-xl">📊</span>Início</button>
       <button data-nav="lancar"    class="py-3 flex flex-col items-center gap-1"><span class="text-xl">➕</span>Lançar</button>
-      <a href="/credit_card.html"  class="py-3 flex flex-col items-center gap-1 text-slate-400 hover:text-rose-400"><span class="text-xl">💳</span>Cartão</a>
-      <a href="/stats.html"        class="py-3 flex flex-col items-center gap-1 text-slate-400 hover:text-emerald-400"><span class="text-xl">📈</span>Insights</a>
+      <a href="/credit_card.html"  class="py-3 flex flex-col items-center gap-1 text-slate-300 hover:text-rose-400"><span class="text-xl">💳</span>Cartão</a>
+      <a href="/stats.html"        class="py-3 flex flex-col items-center gap-1 text-slate-300 hover:text-emerald-400"><span class="text-xl">📈</span>Insights</a>
       <button data-nav="auto"      class="py-3 flex flex-col items-center gap-1"><span class="text-xl">⚡</span>Auto</button>
-      <button data-nav="fixas"     class="py-3 flex flex-col items-center gap-1"><span class="text-xl">🔁</span>Fixas</button>
+      <a href="/settings.html"     class="py-3 flex flex-col items-center gap-1 text-slate-300 hover:text-white"><span class="text-xl">⚙️</span>Config</a>
     </div>
   </nav>
 
   <div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-24 z-50 hidden px-5 py-3 rounded-full text-sm font-medium shadow-lg"></div>
 
-  <script src="/app.js?v=6"></script>
+  <script src="/app.js?v=7"></script>
 </body>
 </html>

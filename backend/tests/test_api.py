@@ -280,4 +280,95 @@ def test_credit_card_cycles_and_htmx_oob(client):
     assert len(pagas_ciclo) == 2 and all(t["fatura_paga"] is True for t in pagas_ciclo)
 
 
+def test_user_settings_singleton_upload_and_steam_theme(client):
+    # 1. Singleton UserSettings deve vir inicializado com valores padrão
+    r_get = client.get("/api/v1/settings")
+    assert r_get.status_code == 200
+    cfg = r_get.json()
+    assert cfg["id"] == 1
+    assert cfg["button_color"].startswith("#")
+    assert cfg["cartao_dia_fechamento"] == 25
+    assert cfg["cartao_fatura_fechada_manualmente"] is False
+
+    # 2. Atualiza configurações de texto, cor HEX e regras do cartão via POST /api/v1/settings/update
+    r_upd = client.post(
+        "/api/v1/settings/update",
+        data={
+            "nome_exibicao": "Erick Gamer",
+            "titulo_perfil": "Nível 99 • Mestre das Finanças",
+            "button_color": "#8b5cf6",
+            "cartao_dia_fechamento": 20,
+            "cartao_dia_vencimento": 28,
+            "cartao_limite_total": "12000,00",
+            "cartao_fatura_fechada_manualmente": "true",
+        },
+        headers={"HX-Request": "true"},
+    )
+    assert r_upd.status_code == 200
+    assert "HX-Trigger" in r_upd.headers
+
+    cfg_depois = client.get("/api/v1/settings").json()
+    assert cfg_depois["nome_exibicao"] == "Erick Gamer"
+    assert cfg_depois["button_color"] == "#8b5cf6"
+    assert cfg_depois["cartao_dia_fechamento"] == 20
+    assert cfg_depois["cartao_dia_vencimento"] == 28
+    assert cfg_depois["cartao_fatura_fechada_manualmente"] is True
+
+    # Verifica sincronização com o Cartão de Crédito (fechamento manual força novas compras na próxima fatura)
+    resumo_cc = client.get("/api/v1/credit-card/summary?mes=2025-09").json()
+    assert resumo_cc["dia_fechamento"] == 20
+    assert resumo_cc["dia_vencimento"] == 28
+    assert resumo_cc["limite_total"] == pytest.approx(12000.0)
+    assert resumo_cc["fatura_fechada_manualmente"] is True
+
+    # 3. Upload de foto de perfil e GIF de fundo via POST /api/v1/settings/upload
+    fake_gif = b"GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\xff\xff\x00\x00\x00!\xf9\x04\x01\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;"
+    fake_png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\nIDATx\x9cc\x00\x01\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
+
+    r_up = client.post(
+        "/api/v1/settings/upload",
+        files={
+            "background_file": ("steam_bg.gif", fake_gif, "image/gif"),
+            "avatar_file": ("avatar.png", fake_png, "image/png"),
+        },
+        data={"button_color": "#ec4899"},
+        headers={"HX-Request": "true"},
+    )
+    assert r_up.status_code == 200
+    assert "HX-Trigger" in r_up.headers
+
+    cfg_up = client.get("/api/v1/settings").json()
+    assert cfg_up["background_gif_url"].startswith("/static/uploads/bg_")
+    assert cfg_up["background_gif_url"].endswith(".gif")
+    assert cfg_up["avatar_url"].startswith("/static/uploads/avatar_")
+    assert cfg_up["avatar_url"].endswith(".png")
+    assert cfg_up["button_color"] == "#ec4899"
+
+    # 4. Verifica se a rota /static serve os arquivos enviados fisicamente
+    r_static_bg = client.get(cfg_up["background_gif_url"])
+    assert r_static_bg.status_code == 200
+    assert r_static_bg.content == fake_gif
+
+    # 5. Verifica se o layout principal (/) e /settings.html injetam as variáveis de UserSettings
+    r_index = client.get("/")
+    assert r_index.status_code == 200
+    assert cfg_up["background_gif_url"] in r_index.text
+    assert cfg_up["avatar_url"] in r_index.text
+    assert "#ec4899" in r_index.text
+    assert "bg-gray-900/60 backdrop-blur-md border border-white/10 text-white" in r_index.text
+
+    r_settings_page = client.get("/settings.html")
+    assert r_settings_page.status_code == 200
+    assert "Perfil &amp; Estilo" in r_settings_page.text or "Perfil & Estilo" in r_settings_page.text
+
+    # Limpa arquivos temporários criados pelo teste em static/uploads
+    from app.settings import UPLOADS_DIR
+    for url in (cfg_up["background_gif_url"], cfg_up["avatar_url"]):
+        nome_arq = url.split("/")[-1]
+        arq = UPLOADS_DIR / nome_arq
+        if arq.exists():
+            arq.unlink()
+
+
+
 

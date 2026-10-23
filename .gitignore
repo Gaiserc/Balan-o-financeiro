@@ -8,3 +8,5 @@ backend/.env
 *.db
 *.db-wal
 *.db-shm
+static/uploads/*
+!static/uploads/.gitkeep

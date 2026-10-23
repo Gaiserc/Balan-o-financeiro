@@ -196,6 +196,32 @@ class CreditCardSummaryResponse(BaseModel):
     fatura_proxima: float
     fatura_paga_ciclo: float = 0.0
     saldo_principal: float = 0.0
+    fatura_fechada_manualmente: bool = False
     dias_para_fechamento: int
     dias_para_vencimento: int
     ultimas_transacoes_cartao: list[TransacaoOut]
+
+
+class UserSettingsOut(BaseModel):
+    id: int = 1
+    nome_exibicao: str = "Erick"
+    titulo_perfil: str = "Nível 42 · Controle Financeiro"
+    avatar_url: str = "/icon.svg"
+    background_gif_url: str = ""
+    button_color: str = "#10b981"
+    cartao_dia_fechamento: int = 25
+    cartao_dia_vencimento: int = 5
+    cartao_limite_total: float = 5000.0
+    cartao_fatura_fechada_manualmente: bool = False
+
+
+class UserSettingsUpdateIn(BaseModel):
+    nome_exibicao: Optional[str] = Field(default=None, max_length=60)
+    titulo_perfil: Optional[str] = Field(default=None, max_length=80)
+    avatar_url: Optional[str] = Field(default=None, max_length=300)
+    background_gif_url: Optional[str] = Field(default=None, max_length=300)
+    button_color: Optional[str] = Field(default=None, max_length=16)
+    cartao_dia_fechamento: Optional[int] = Field(default=None, ge=1, le=31)
+    cartao_dia_vencimento: Optional[int] = Field(default=None, ge=1, le=31)
+    cartao_limite_total: Optional[float] = Field(default=None, gt=0)
+    cartao_fatura_fechada_manualmente: Optional[bool] = None

@@ -20,7 +20,7 @@ COPY backend/app backend/app
 COPY frontend frontend
 
 # /data só existe no volume em produção; o mkdir permite rodar a imagem localmente sem volume
-RUN mkdir -p /data
+RUN mkdir -p /data /app/static/uploads
 
 WORKDIR /app/backend
 EXPOSE 8080

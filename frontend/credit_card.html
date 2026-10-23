@@ -27,49 +27,65 @@
   </script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.3/dist/cdn.min.js"></script>
   <style>
+    :root { --btn-color: {{ settings.button_color }}; }
     [x-cloak] { display: none !important; }
     html, body { overscroll-behavior-y: contain; -webkit-tap-highlight-color: transparent; }
     .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
     .pt-safe { padding-top: env(safe-area-inset-top); }
     button:active { transform: scale(.97); }
+    .btn-primary-steam { background-color: var(--btn-color, {{ settings.button_color }}); }
+    .btn-primary-steam:hover { filter: brightness(1.12); }
   </style>
 </head>
-<body class="bg-slate-900 text-slate-100 min-h-screen select-none"
+<body class="bg-slate-950 text-white min-h-screen select-none relative"
+      style="background-image: url('{{ settings.background_gif_url }}'); background-size: cover; background-attachment: fixed; background-position: center; --btn-color: {{ settings.button_color }};"
       x-data="creditCardApp()"
       x-init="initApp()"
       @show-toast.window="dispararToast($event.detail.message, $event.detail.type)"
       @close-credit-modal.window="open = false; limparForm()"
       @close-config-modal.window="configOpen = false">
 
-  <main class="max-w-2xl mx-auto px-4 pt-safe pb-28">
+  <div class="fixed inset-0 bg-slate-950/65 pointer-events-none z-0"></div>
+
+  <main class="relative z-10 max-w-2xl mx-auto px-4 pt-safe pb-28">
     <!-- Cabeçalho + Ações Rápidas + Filtro Assíncrono de Mês (hx-get) -->
     <header class="pt-4 pb-3 flex flex-col gap-3">
-      <div class="flex items-center justify-between">
-        <div>
-          <a href="/" class="text-xs text-emerald-400 hover:underline inline-flex items-center gap-1">← Voltar ao Início</a>
-          <h1 class="text-2xl font-extrabold tracking-tight mt-0.5 flex items-center gap-2">
-            💳 Cartão de Crédito
-          </h1>
+      <div class="flex items-center justify-between bg-gray-900/60 backdrop-blur-md border border-white/10 text-white rounded-3xl p-4 shadow-xl">
+        <div class="flex items-center gap-3">
+          <img src="{{ settings.avatar_url }}" alt="Avatar"
+               class="w-11 h-11 rounded-full object-cover border-2 shadow-md"
+               style="border-color: var(--btn-color, {{ settings.button_color }})">
+          <div>
+            <a href="/" class="text-xs text-emerald-400 hover:underline inline-flex items-center gap-1">← Voltar ao Início</a>
+            <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight flex items-center gap-2">
+              💳 Cartão de Crédito
+            </h1>
+          </div>
         </div>
 
         <div class="flex items-center gap-2">
+          <a href="/settings.html" title="Personalizar Perfil & Regras"
+             class="p-2.5 rounded-2xl bg-gray-900/70 hover:bg-white/10 border border-white/15 text-xs font-semibold text-slate-200 flex items-center gap-1">
+            ⚙️
+          </a>
           <button type="button" @click="abrirConfig()"
-            class="px-3 py-2 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1.5">
-            ⚙️ Limite / Datas
+            class="px-3 py-2 rounded-2xl bg-gray-900/70 hover:bg-white/10 border border-white/15 text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+            Limite / Datas
           </button>
           <button type="button" @click="open = true"
-            class="px-4 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-xs sm:text-sm font-bold text-white shadow-lg shadow-rose-900/40 flex items-center gap-1.5">
-            + Nova Despesa no Cartão
+            style="background-color: var(--btn-color, {{ settings.button_color }})"
+            class="btn-primary-steam px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold text-white shadow-lg flex items-center gap-1.5">
+            + Nova Despesa
           </button>
         </div>
       </div>
 
       <!-- Barra de Filtro Assíncrono de Mês usando HTMX (hx-get) -->
-      <div class="flex items-center justify-between bg-slate-800/90 px-3 py-2 rounded-2xl border border-slate-700/80">
-        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Ciclo de Referência</span>
+      <div class="flex items-center justify-between bg-gray-900/60 backdrop-blur-md px-4 py-2.5 rounded-2xl border border-white/10 text-white shadow-lg">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Ciclo de Referência</span>
         <div class="flex items-center gap-2">
           <button type="button" @click="mudarMes(-1)"
-            class="w-8 h-8 rounded-xl bg-slate-700 hover:bg-slate-600 text-base font-bold flex items-center justify-center">‹</button>
+            class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-base font-bold flex items-center justify-center">‹</button>
 
           <!-- Input com hx-get que atualiza apenas #cc-dashboard-wrapper sem recarregar a página -->
           <input id="filtro-mes" type="month" name="mes" x-model="mes"
@@ -77,10 +93,10 @@
             hx-target="#cc-dashboard-wrapper"
             hx-swap="innerHTML"
             hx-trigger="change"
-            class="bg-slate-900 text-slate-100 text-xs sm:text-sm font-semibold rounded-xl px-3 py-1.5 outline-none border border-slate-700 focus:border-rose-500">
+            class="bg-gray-950/70 text-white text-xs sm:text-sm font-semibold rounded-xl px-3 py-1.5 outline-none border border-white/15 focus:border-rose-500">
 
           <button type="button" @click="mudarMes(1)"
-            class="w-8 h-8 rounded-xl bg-slate-700 hover:bg-slate-600 text-base font-bold flex items-center justify-center">›</button>
+            class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-base font-bold flex items-center justify-center">›</button>
         </div>
       </div>
     </header>
@@ -91,7 +107,7 @@
          hx-get="/api/v1/credit-card/htmx/panel"
          hx-trigger="load"
          hx-swap="innerHTML">
-      <div id="cc-loading-placeholder" class="rounded-3xl bg-slate-800 p-8 text-center text-slate-400 text-sm animate-pulse">
+      <div id="cc-loading-placeholder" class="rounded-3xl bg-gray-900/60 backdrop-blur-md border border-white/10 p-8 text-center text-slate-300 text-sm animate-pulse">
         Carregando dados da fatura e limite do cartão…
       </div>
     </div>
@@ -102,12 +118,12 @@
   <!-- ===================================================================== -->
   <div x-show="open" x-cloak
        x-transition.opacity
-       class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+       class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
        @keydown.escape.window="open = false">
     <div @click.outside="open = false"
-         class="w-full max-w-md rounded-3xl bg-slate-800 border border-slate-700 p-6 shadow-2xl">
+         class="w-full max-w-md rounded-3xl bg-gray-900/80 backdrop-blur-md border border-white/10 text-white p-6 shadow-2xl">
       <div class="flex items-center justify-between mb-4">
-        <h2 class="text-lg font-extrabold text-slate-100 flex items-center gap-2">
+        <h2 class="text-lg font-extrabold text-white flex items-center gap-2">
           💳 Nova Despesa no Cartão
         </h2>
         <button type="button" @click="open = false" class="text-slate-400 hover:text-slate-200 text-xl leading-none">✕</button>
@@ -120,7 +136,7 @@
             class="flex flex-col gap-4">
         <input type="hidden" name="mes_atual" :value="mes">
 
-        <div class="rounded-2xl bg-slate-900 p-4 text-center border border-slate-700/80">
+        <div class="rounded-2xl bg-gray-950/70 p-4 text-center border border-white/10">
           <label class="text-xs uppercase tracking-wider text-slate-400">Valor da Compra (R$)</label>
           <input id="input-valor-cartao" name="valor" x-model="form.valor" inputmode="decimal"
                  placeholder="0,00" required autocomplete="off"
@@ -131,14 +147,14 @@
           <label class="text-xs uppercase tracking-wider text-slate-400 block mb-1">Estabelecimento / Descrição</label>
           <input name="nome" x-model="form.nome" maxlength="120" autocomplete="off"
                  placeholder="Ex: Supermercado, Uber, Amazon…"
-                 class="w-full rounded-2xl bg-slate-900 border border-slate-700 px-4 py-3 text-sm outline-none select-text focus:border-rose-500">
+                 class="w-full rounded-2xl bg-gray-950/70 border border-white/15 px-4 py-3 text-sm outline-none select-text focus:border-rose-500">
         </div>
 
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="text-xs uppercase tracking-wider text-slate-400 block mb-1">Categoria</label>
             <select name="categoria_id" x-model="form.categoria_id"
-                    class="w-full rounded-2xl bg-slate-900 border border-slate-700 px-3 py-3 text-sm outline-none focus:border-rose-500">
+                    class="w-full rounded-2xl bg-gray-950/70 border border-white/15 px-3 py-3 text-sm outline-none focus:border-rose-500">
               <option value="">Automática</option>
               <template x-for="c in categorias" :key="c.id">
                 <option :value="c.id" x-text="c.nome"></option>
@@ -148,17 +164,18 @@
           <div>
             <label class="text-xs uppercase tracking-wider text-slate-400 block mb-1">Data da Compra</label>
             <input type="date" name="data" x-model="form.data" required
-                   class="w-full rounded-2xl bg-slate-900 border border-slate-700 px-3 py-3 text-sm outline-none focus:border-rose-500">
+                   class="w-full rounded-2xl bg-gray-950/70 border border-white/15 px-3 py-3 text-sm outline-none focus:border-rose-500">
           </div>
         </div>
 
         <div class="flex items-center justify-end gap-2 mt-2">
           <button type="button" @click="open = false"
-                  class="px-4 py-3 rounded-2xl bg-slate-700 hover:bg-slate-600 text-sm font-semibold">
+                  class="px-4 py-3 rounded-2xl bg-white/10 hover:bg-white/20 text-sm font-semibold">
             Cancelar
           </button>
           <button type="submit"
-                  class="flex-1 py-3 rounded-2xl bg-rose-600 hover:bg-rose-500 text-sm font-bold text-white shadow-lg">
+                  style="background-color: var(--btn-color, {{ settings.button_color }})"
+                  class="btn-primary-steam flex-1 py-3 rounded-2xl text-sm font-bold text-white shadow-lg">
             Lançar na Fatura
           </button>
         </div>
@@ -171,12 +188,12 @@
   <!-- ===================================================================== -->
   <div x-show="configOpen" x-cloak
        x-transition.opacity
-       class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+       class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
        @keydown.escape.window="configOpen = false">
     <div @click.outside="configOpen = false"
-         class="w-full max-w-md rounded-3xl bg-slate-800 border border-slate-700 p-6 shadow-2xl">
+         class="w-full max-w-md rounded-3xl bg-gray-900/80 backdrop-blur-md border border-white/10 text-white p-6 shadow-2xl">
       <div class="flex items-center justify-between mb-4">
-        <h2 class="text-lg font-extrabold text-slate-100">⚙️ Configurar Cartão de Crédito</h2>
+        <h2 class="text-lg font-extrabold text-white">⚙️ Configurar Cartão de Crédito</h2>
         <button type="button" @click="configOpen = false" class="text-slate-400 hover:text-slate-200 text-xl leading-none">✕</button>
       </div>
 
@@ -188,39 +205,40 @@
         <div>
           <label class="text-xs uppercase tracking-wider text-slate-400 block mb-1">Nome do Cartão</label>
           <input name="nome" x-model="config.nome" maxlength="80" required
-                 class="w-full rounded-2xl bg-slate-900 border border-slate-700 px-4 py-3 text-sm outline-none select-text focus:border-emerald-500">
+                 class="w-full rounded-2xl bg-gray-950/70 border border-white/15 px-4 py-3 text-sm outline-none select-text focus:border-emerald-500">
         </div>
 
         <div>
           <label class="text-xs uppercase tracking-wider text-slate-400 block mb-1">Limite Total (R$)</label>
           <input name="limite_total" x-model="config.limite_total" inputmode="decimal" required
-                 class="w-full rounded-2xl bg-slate-900 border border-slate-700 px-4 py-3 text-lg font-bold outline-none select-text focus:border-emerald-500">
+                 class="w-full rounded-2xl bg-gray-950/70 border border-white/15 px-4 py-3 text-lg font-bold outline-none select-text focus:border-emerald-500">
         </div>
 
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="text-xs uppercase tracking-wider text-slate-400 block mb-1">Dia de Fechamento</label>
             <input type="number" name="dia_fechamento" x-model="config.dia_fechamento" min="1" max="31" required
-                   class="w-full rounded-2xl bg-slate-900 border border-slate-700 px-4 py-3 text-sm font-bold outline-none select-text">
+                   class="w-full rounded-2xl bg-gray-950/70 border border-white/15 px-4 py-3 text-sm font-bold outline-none select-text">
           </div>
           <div>
             <label class="text-xs uppercase tracking-wider text-slate-400 block mb-1">Dia de Vencimento</label>
             <input type="number" name="dia_vencimento" x-model="config.dia_vencimento" min="1" max="31" required
-                   class="w-full rounded-2xl bg-slate-900 border border-slate-700 px-4 py-3 text-sm font-bold outline-none select-text">
+                   class="w-full rounded-2xl bg-gray-950/70 border border-white/15 px-4 py-3 text-sm font-bold outline-none select-text">
           </div>
         </div>
 
-        <p class="text-xs text-slate-400">
+        <p class="text-xs text-slate-300">
           Compras realizadas após o <strong>Dia de Fechamento</strong> entram automaticamente na <strong>Próxima Fatura</strong>.
         </p>
 
         <div class="flex items-center justify-end gap-2 mt-1">
           <button type="button" @click="configOpen = false"
-                  class="px-4 py-3 rounded-2xl bg-slate-700 hover:bg-slate-600 text-sm font-semibold">
+                  class="px-4 py-3 rounded-2xl bg-white/10 hover:bg-white/20 text-sm font-semibold">
             Cancelar
           </button>
           <button type="submit"
-                  class="flex-1 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-sm font-bold text-white shadow-lg">
+                  style="background-color: var(--btn-color, {{ settings.button_color }})"
+                  class="btn-primary-steam flex-1 py-3 rounded-2xl text-sm font-bold text-white shadow-lg">
             Salvar Configurações
           </button>
         </div>
@@ -247,7 +265,7 @@
   </div>
 
   <!-- Barra de Navegação Inferior do PWA -->
-  <nav class="fixed bottom-0 inset-x-0 bg-slate-800/95 backdrop-blur border-t border-slate-700 pb-safe z-40">
+  <nav class="fixed bottom-0 inset-x-0 bg-gray-900/60 backdrop-blur-md border-t border-white/10 text-white pb-safe z-40">
     <div class="max-w-md mx-auto grid grid-cols-6 text-[11px]">
       <a href="/" class="py-3 flex flex-col items-center gap-1 text-slate-400 hover:text-slate-200">
         <span class="text-xl">📊</span>Início
@@ -264,8 +282,8 @@
       <a href="/#auto" class="py-3 flex flex-col items-center gap-1 text-slate-400 hover:text-slate-200">
         <span class="text-xl">⚡</span>Auto
       </a>
-      <a href="/#fixas" class="py-3 flex flex-col items-center gap-1 text-slate-400 hover:text-slate-200">
-        <span class="text-xl">🔁</span>Fixas
+      <a href="/settings.html" class="py-3 flex flex-col items-center gap-1 text-slate-400 hover:text-white">
+        <span class="text-xl">⚙️</span>Config
       </a>
     </div>
   </nav>

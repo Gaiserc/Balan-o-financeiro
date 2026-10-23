@@ -150,3 +150,31 @@ class Conta(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     nome: Mapped[str] = mapped_column(String(60), default="Minhas contas")
     saldo_inicial_centavos: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class UserSettings(Base):
+    """Configurações visuais (estilo Steam) e financeiras do usuário — Formato Singleton (id=1)."""
+
+    __tablename__ = "user_settings"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_user_settings_singleton"),
+        CheckConstraint("cartao_dia_fechamento BETWEEN 1 AND 31", name="ck_settings_dia_fechamento"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    # Visuais (Perfil Steam + Tema)
+    nome_exibicao: Mapped[str] = mapped_column(String(60), default="Erick")
+    titulo_perfil: Mapped[str] = mapped_column(String(80), default="Nível 42 · Controle Financeiro")
+    avatar_url: Mapped[str] = mapped_column(String(300), default="/icon.svg")
+    background_gif_url: Mapped[str] = mapped_column(String(300), default="")
+    button_color: Mapped[str] = mapped_column(String(16), default="#10b981")
+
+    # Finanças (Cartão de Crédito)
+    cartao_dia_fechamento: Mapped[int] = mapped_column(Integer, default=25)
+    cartao_dia_vencimento: Mapped[int] = mapped_column(Integer, default=5)
+    cartao_fatura_fechada_manualmente: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="0", nullable=False
+    )
+    atualizado_em: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now(), onupdate=func.now()
+    )

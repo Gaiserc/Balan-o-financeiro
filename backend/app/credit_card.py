@@ -17,7 +17,7 @@ from . import schemas
 from .auth import exigir_login
 from .categorizacao import Classificador
 from .database import get_db
-from .models import ENTRADA, SAIDA, Categoria, Conta, CreditCard, Transacao
+from .models import ENTRADA, SAIDA, Categoria, Conta, CreditCard, Transacao, UserSettings
 from .recorrencias import processar_recorrencias
 from .routes import _transacao_out
 from .schemas import reais_para_centavos
@@ -264,6 +264,11 @@ def obter_resumo_cartao(
     dias_fech, dias_venc = calcular_dias_fechamento_vencimento(
         cartao.dia_fechamento, cartao.dia_vencimento, hoje
     )
+    cfg_user = db.get(UserSettings, 1)
+    fechada_manual = bool(cfg_user.cartao_fatura_fechada_manualmente) if cfg_user else False
+    if fechada_manual:
+        dias_fech = 0
+
     saldo_principal_cent = calcular_saldo_principal_centavos(db)
 
     transacoes_rows = db.scalars(
@@ -294,6 +299,7 @@ def obter_resumo_cartao(
         fatura_proxima=round(fatura_proxima_cent / 100, 2),
         fatura_paga_ciclo=round(fatura_paga_ciclo_cent / 100, 2),
         saldo_principal=round(saldo_principal_cent / 100, 2),
+        fatura_fechada_manualmente=fechada_manual,
         dias_para_fechamento=dias_fech,
         dias_para_vencimento=dias_venc,
         ultimas_transacoes_cartao=[_transacao_out(t) for t in transacoes_rows],
@@ -343,11 +349,11 @@ _TEMPLATE_FRAGMENTOS = _jinja_env.from_string(
     """
 <!-- 0. Card do Saldo Principal da Conta (Atualizado via OOB ao pagar a fatura) -->
 <section id="cc-main-balance" {% if oob %}hx-swap-oob="true"{% endif %}
-  class="mb-4 rounded-3xl bg-slate-800/90 px-5 py-3.5 border border-slate-700/80 flex items-center justify-between shadow-lg">
+  class="mb-4 rounded-3xl bg-gray-900/60 backdrop-blur-md border border-white/10 text-white px-5 py-3.5 flex items-center justify-between shadow-lg">
   <div class="flex items-center gap-2.5">
     <span class="text-xl">🏦</span>
     <div>
-      <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-400 block">Saldo Principal da Conta</span>
+      <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-300 block">Saldo Principal da Conta</span>
       <span class="text-xs text-slate-400">Descontado ao pagar a fatura</span>
     </div>
   </div>
@@ -358,19 +364,19 @@ _TEMPLATE_FRAGMENTOS = _jinja_env.from_string(
 
 <!-- 1. Barra de Progresso do Limite -->
 <section id="cc-limit-bar" {% if oob %}hx-swap-oob="true"{% endif %}
-  class="rounded-3xl bg-slate-800 p-5 border border-slate-700/80 shadow-xl">
+  class="rounded-3xl bg-gray-900/60 backdrop-blur-md border border-white/10 text-white p-5 shadow-xl">
   <div class="flex items-center justify-between mb-2">
     <div>
-      <span class="text-xs uppercase tracking-wider font-semibold text-slate-400">
+      <span class="text-xs uppercase tracking-wider font-semibold text-slate-300">
         💳 {{ s.nome_cartao }} · Limite Utilizado
       </span>
-      <p class="text-lg font-extrabold text-slate-100 mt-0.5">
+      <p class="text-lg font-extrabold text-white mt-0.5">
         {{ s.limite_utilizado | brl }}
         <span class="text-xs font-normal text-slate-400">de {{ s.limite_total | brl }}</span>
       </p>
     </div>
     <div class="text-right">
-      <span class="text-xs uppercase tracking-wider text-slate-400 block">Disponível</span>
+      <span class="text-xs uppercase tracking-wider text-slate-300 block">Disponível</span>
       <span class="text-lg font-extrabold {% if s.limite_disponivel < 0 %}text-red-400{% else %}text-emerald-400{% endif %}">
         {{ s.limite_disponivel | brl }}
       </span>
@@ -378,32 +384,33 @@ _TEMPLATE_FRAGMENTOS = _jinja_env.from_string(
   </div>
 
   <!-- Progress Bar Tailwind (Vermelha se > 80%) -->
-  <div class="w-full h-4 bg-slate-900 rounded-full overflow-hidden border border-slate-700/70 p-0.5">
+  <div class="w-full h-4 bg-black/50 rounded-full overflow-hidden border border-white/10 p-0.5">
     <div class="h-full rounded-full transition-all duration-500 {% if s.alerta_limite %}bg-red-500{% elif s.percentual_utilizado > 50 %}bg-amber-500{% else %}bg-emerald-500{% endif %}"
          style="width: {{ largura_barra }}%"></div>
   </div>
 
   <div class="flex items-center justify-between text-xs mt-2">
-    <span class="{% if s.alerta_limite %}text-red-400 font-bold{% else %}text-slate-400{% endif %}">
+    <span class="{% if s.alerta_limite %}text-red-400 font-bold{% else %}text-slate-300{% endif %}">
       {% if s.alerta_limite %}
         ⚠️ Atenção: {{ s.percentual_utilizado }}% do limite comprometido (acima de 80%)
       {% else %}
         {{ s.percentual_utilizado }}% do limite utilizado
       {% endif %}
     </span>
-    <span class="text-slate-400">Fecha dia {{ s.dia_fechamento }} · Vence dia {{ s.dia_vencimento }}</span>
+    <span class="text-slate-300">Fecha dia {{ s.dia_fechamento }} · Vence dia {{ s.dia_vencimento }}</span>
   </div>
 </section>
 
 <!-- 2. Cards de Fatura Atual, Próxima Fatura e Aviso de Fechamento -->
 <section id="cc-cards-summary" {% if oob %}hx-swap-oob="true"{% endif %} class="mt-4 space-y-3">
   <!-- Banner de aviso de fechamento -->
-  <div class="rounded-2xl px-4 py-3 border flex items-center justify-between
-    {% if s.dias_para_fechamento <= 3 %}bg-amber-500/15 border-amber-500/40 text-amber-200{% else %}bg-indigo-500/15 border-indigo-500/30 text-indigo-200{% endif %}">
+  <div class="rounded-2xl px-4 py-3 bg-gray-900/60 backdrop-blur-md border border-white/10 text-white flex items-center justify-between">
     <div class="flex items-center gap-2.5 text-sm font-medium">
-      <span class="text-lg">🗓️</span>
+      <span class="text-lg">{% if s.fatura_fechada_manualmente %}🔒{% else %}🗓️{% endif %}</span>
       <span>
-        {% if s.dias_para_fechamento == 0 %}
+        {% if s.fatura_fechada_manualmente %}
+          <strong>Fatura fechada manualmente!</strong> Novas compras entram no próximo ciclo.
+        {% elif s.dias_para_fechamento == 0 %}
           <strong>A fatura fecha hoje!</strong> Compras a partir de amanhã entram no próximo ciclo.
         {% elif s.dias_para_fechamento == 1 %}
           Falta <strong>1 dia</strong> para o fechamento da fatura (dia {{ s.dia_fechamento }}).
@@ -412,14 +419,14 @@ _TEMPLATE_FRAGMENTOS = _jinja_env.from_string(
         {% endif %}
       </span>
     </div>
-    <span class="text-xs px-2.5 py-1 rounded-full bg-slate-900/60 text-slate-300 whitespace-nowrap ml-2">
+    <span class="text-xs px-2.5 py-1 rounded-full bg-black/40 border border-white/10 text-slate-200 whitespace-nowrap ml-2">
       Vencimento: {{ s.dias_para_vencimento }}d
     </span>
   </div>
 
   <!-- Dupla de Cards: Fatura Atual (com botão Pagar Fatura) vs Próxima Fatura -->
   <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-    <article class="rounded-3xl bg-gradient-to-br from-rose-600/25 to-slate-800 p-5 border border-rose-500/40 shadow-lg flex flex-col justify-between">
+    <article class="rounded-3xl bg-gray-900/60 backdrop-blur-md border border-white/10 text-white p-5 shadow-lg flex flex-col justify-between">
       <div>
         <div class="flex items-center justify-between">
           <span class="text-xs uppercase tracking-wider font-semibold text-rose-200">Fatura Atual</span>
@@ -465,7 +472,7 @@ _TEMPLATE_FRAGMENTOS = _jinja_env.from_string(
       </div>
     </article>
 
-    <article class="rounded-3xl bg-gradient-to-br from-amber-600/20 to-slate-800 p-5 border border-amber-500/30 shadow-lg flex flex-col justify-between">
+    <article class="rounded-3xl bg-gray-900/60 backdrop-blur-md border border-white/10 text-white p-5 shadow-lg flex flex-col justify-between">
       <div>
         <div class="flex items-center justify-between">
           <span class="text-xs uppercase tracking-wider font-semibold text-amber-200">Próxima Fatura</span>
@@ -476,11 +483,11 @@ _TEMPLATE_FRAGMENTOS = _jinja_env.from_string(
         <p id="cc-fatura-proxima-valor" class="text-3xl font-extrabold text-amber-400 mt-2">
           {{ s.fatura_proxima | brl }}
         </p>
-        <p class="text-xs text-slate-400 mt-1">
+        <p class="text-xs text-slate-300 mt-1">
           Compras após o fechamento caem no mês seguinte
         </p>
       </div>
-      <div class="mt-4 pt-2 border-t border-slate-700/60 flex items-center justify-between text-xs text-slate-400">
+      <div class="mt-4 pt-2 border-t border-white/10 flex items-center justify-between text-xs text-slate-300">
         <span>Vencimento todo dia {{ s.dia_vencimento }}</span>
         <span>Faltam {{ s.dias_para_vencimento }} dias</span>
       </div>
@@ -490,7 +497,7 @@ _TEMPLATE_FRAGMENTOS = _jinja_env.from_string(
 
 <!-- 3. Tabela de Extrato Exclusivo do Cartão -->
 <section id="cc-transactions-container" {% if oob %}hx-swap-oob="true"{% endif %}
-  class="mt-5 rounded-3xl bg-slate-800 p-5 border border-slate-700/80 shadow-xl">
+  class="mt-5 rounded-3xl bg-gray-900/60 backdrop-blur-md border border-white/10 text-white p-5 shadow-xl">
   <div class="flex items-center justify-between mb-3">
     <div>
       <h2 class="text-sm uppercase tracking-wider font-semibold text-slate-300">Extrato do Cartão</h2>

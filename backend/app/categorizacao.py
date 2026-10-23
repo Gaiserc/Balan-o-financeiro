@@ -7,7 +7,7 @@ import unicodedata
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from .models import ENTRADA, SAIDA, Categoria, Conta, CreditCard, Transacao
+from .models import ENTRADA, SAIDA, Categoria, Conta, CreditCard, Transacao, UserSettings
 
 CATEGORIA_PADRAO_SAIDA = "Outros"
 CATEGORIA_PADRAO_ENTRADA = "Outras entradas"
@@ -68,6 +68,8 @@ def semear(db: Session) -> None:
         )
         .values(credit_card_id=cartao_id)
     )
+    if db.get(UserSettings, 1) is None:
+        db.add(UserSettings(id=1))
     db.commit()
 
 
