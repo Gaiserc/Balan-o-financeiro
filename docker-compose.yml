@@ -1,0 +1,39 @@
+services:
+  app:
+    build: .
+    container_name: balanco-app
+    restart: unless-stopped
+    # APP_USER, APP_PASSWORD, JWT_SECRET... (arquivo .env criado manualmente no servidor)
+    env_file: .env
+    environment:
+      BALANCO_DB: /app/data/banco.db
+    volumes:
+      # banco SQLite + espelho dos uploads (avatar/GIF): sobrevivem a rebuilds do container
+      - ./data:/app/data
+    # sem "ports": a API so e acessivel pelo Caddy (rede interna do compose)
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  caddy:
+    image: caddy:alpine
+    container_name: balanco-caddy
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

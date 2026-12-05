@@ -3,10 +3,13 @@
 __pycache__/
 .pytest_cache/
 backend/data/
+data/
 backend/.env
 .env
+**/.env
 *.db
 *.db-wal
 *.db-shm
+*.db-journal
 static/uploads/*
 !static/uploads/.gitkeep

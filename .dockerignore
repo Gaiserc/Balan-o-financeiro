@@ -4,11 +4,14 @@
 .venv/
 venv/
 
-# Dados locais (o banco de produção fica no volume do Fly, não na imagem)
+# Dados locais (o banco de producao fica no volume ./data, nunca na imagem)
+data/
 backend/data/
 *.db
 *.db-wal
 *.db-shm
+*.db-journal
+static/uploads/*
 
 # Lixo de Python / testes
 __pycache__/
@@ -17,14 +20,17 @@ __pycache__/
 .pytest_cache/
 backend/tests/
 
-# Controle de versão, CI e documentação
+# Controle de versao, CI, IDE e documentacao
 .git/
 .gitignore
 .github/
+.idea/
 tools/
 *.md
 
 # Docker / deploy
 Dockerfile
 .dockerignore
+docker-compose.yml
+Caddyfile
 fly.toml

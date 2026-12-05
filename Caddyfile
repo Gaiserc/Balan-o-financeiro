@@ -1,0 +1,5 @@
+# HTTPS automatico (Let's Encrypt) via sslip.io: 147-15-39-52.sslip.io resolve para 147.15.39.52
+147-15-39-52.sslip.io {
+	encode gzip zstd
+	reverse_proxy app:8000
+}
