@@ -1,0 +1,5 @@
+# Scripts de shell sempre com final de linha LF (senao quebram no Linux)
+*.sh text eol=lf
+Dockerfile text eol=lf
+Caddyfile text eol=lf
+docker-compose.yml text eol=lf

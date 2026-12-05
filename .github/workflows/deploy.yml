@@ -25,10 +25,25 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     concurrency: deploy-balanco   # nunca dois deploys ao mesmo tempo
+    env:
+      SSH_HOST: ${{ secrets.SSH_HOST }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: superfly/flyctl-actions/setup-flyctl@master
-      # --ha=false: 1 única máquina (um volume só pode ser anexado a uma máquina)
-      - run: flyctl deploy --remote-only --ha=false
-        env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      # Enquanto os secrets SSH_HOST / SSH_USER / SSH_KEY não existirem, o deploy é ignorado (CI continua verde)
+      - name: Deploy ignorado (secrets SSH não configurados)
+        if: env.SSH_HOST == ''
+        run: echo "Configure os secrets SSH_HOST, SSH_USER e SSH_KEY para habilitar o deploy automático."
+
+      # Entra no servidor Oracle, atualiza o código e reconstrói só o container da API (Caddy segue no ar)
+      - name: Deploy via SSH (Oracle Cloud)
+        if: env.SSH_HOST != ''
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          script_stop: true
+          script: |
+            cd ~/Balan-o-financeiro
+            git pull --ff-only
+            docker compose up -d --build app caddy
+            docker image prune -f
