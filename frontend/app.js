@@ -116,7 +116,7 @@ async function render() {
       state.categorias = cats;
       if (tema) aplicarTemaSteam(tema);
     }
-    await ({ dashboard: telaDashboard, lancar: telaLancar, auto: telaAuto, fixas: telaFixas }[state.view])();
+    await ({ dashboard: telaDashboard, lancar: telaLancar, fixas: telaFixas }[state.view])();
   } catch (e) {
     if (e instanceof SessaoExpirada) return telaLogin("Sessão expirada. Entre novamente.");
     $app.innerHTML = `<p class="mt-20 text-center text-red-400">${esc(e.message)}</p>
@@ -341,85 +341,6 @@ async function telaLancar() {
 }
 function abrirForm(tipo) { state.tipo = tipo; state.catId = null; state.metodo = "Pix/Débito"; render(); }
 
-// ------------------------------ AUTOMÁTICO ---------------------------------
-async function telaAuto() {
-  $app.innerHTML = `
-    <h1 class="text-xl font-bold py-4">⚡ Automático</h1>
-
-    <section class="rounded-3xl ${GLASS} p-5">
-      <h2 class="font-semibold">Colar Pix / SMS do cartão</h2>
-      <p class="text-sm text-slate-300 mt-1">Cole o comprovante: eu leio valor, destino e data.</p>
-      <button id="colar" class="mt-4 w-full h-14 rounded-2xl font-bold text-white" style="background-color: var(--btn-color)">📋 Colar e registrar</button>
-      <textarea id="texto" rows="3" placeholder="…ou cole o texto aqui"
-        class="mt-3 w-full rounded-2xl bg-black/40 border border-white/10 p-3 text-sm outline-none select-text"></textarea>
-      <button id="enviar-texto" class="mt-2 w-full h-12 rounded-2xl bg-white/10 border border-white/10 font-semibold">Registrar texto</button>
-      <div id="resultado-texto" class="mt-3"></div>
-    </section>
-
-    <section class="mt-5 rounded-3xl ${GLASS} p-5">
-      <h2 class="font-semibold">Importar extrato (OFX / CSV)</h2>
-      <p class="text-sm text-slate-300 mt-1">Classifico as despesas em lote. Importar o mesmo arquivo de novo não duplica.</p>
-      <label class="flex items-center gap-2 mt-3 text-sm"><input id="cartao" type="checkbox" class="accent-emerald-500">
-        É fatura de cartão (valores positivos são gastos)</label>
-      <input id="arquivo" type="file" accept=".ofx,.qfx,.csv,.txt" class="hidden">
-      <button id="escolher" class="mt-3 w-full h-14 rounded-2xl font-bold text-white" style="background-color: var(--btn-color)">📄 Escolher arquivo</button>
-      <div id="resultado-import" class="mt-3 text-sm"></div>
-    </section>`;
-
-  $("#colar").onclick = async () => {
-    try {
-      const txt = await navigator.clipboard.readText();
-      if (!txt.trim()) return toast("Área de transferência vazia", true);
-      $("#texto").value = txt;
-      await registrarTexto(txt);
-    } catch { toast("Sem permissão para colar. Cole na caixa abaixo.", true); }
-  };
-  $("#enviar-texto").onclick = () => registrarTexto($("#texto").value);
-  $("#escolher").onclick = () => $("#arquivo").click();
-  $("#arquivo").onchange = async (ev) => {
-    const f = ev.target.files[0];
-    if (!f) return;
-    const box = $("#resultado-import");
-    box.textContent = "Importando…";
-    const fd = new FormData(); fd.append("arquivo", f);
-    try {
-      const r = await api(`/api/automacao/importar?cartao=${$("#cartao").checked}`, { method: "POST", body: fd });
-      box.innerHTML = `<p class="text-emerald-400 font-semibold">✓ ${r.importadas} lançamentos importados</p>
-        <p class="text-slate-200">Entradas ${brl(r.total_entradas)} · Saídas ${brl(r.total_saidas)}</p>
-        <p class="text-slate-300">${r.duplicadas} já existiam · ${r.ignoradas} ignorados · ${r.sem_categoria} em “Outros”</p>`;
-    } catch (e) {
-      if (e instanceof SessaoExpirada) throw e;
-      box.innerHTML = `<p class="text-red-400">${esc(e.message)}</p>`;
-    }
-  };
-}
-
-async function registrarTexto(texto) {
-  const box = $("#resultado-texto");
-  if (!texto.trim()) return toast("Cole um texto primeiro", true);
-  try {
-    const r = await post("/api/automacao/texto", { texto, registrar: true });
-    const t = r.transacao;
-    box.innerHTML = `
-      <div class="rounded-2xl bg-black/40 border border-white/10 p-4">
-        <p class="text-emerald-400 font-semibold">✓ Registrado</p>
-        <p class="mt-1 text-lg font-bold ${t.tipo === "entrada" ? "text-emerald-400" : "text-red-400"}">
-          ${t.tipo === "entrada" ? "+" : "−"}${brl(t.valor)}</p>
-        <p>${esc(t.nome)} · ${dataCurta(t.data)} · ${esc(t.categoria || "")}</p>
-        ${r.avisos.map((a) => `<p class="text-xs text-amber-400 mt-1">⚠ ${esc(a)}</p>`).join("")}
-        <button id="desfazer" class="mt-3 text-sm underline text-slate-300">Desfazer</button>
-      </div>`;
-    $("#texto").value = "";
-    $("#desfazer").onclick = async () => {
-      await api(`/api/transacoes/${t.id}`, { method: "DELETE" });
-      box.innerHTML = `<p class="text-slate-300 text-sm">Lançamento desfeito.</p>`;
-    };
-  } catch (e) {
-    if (e instanceof SessaoExpirada) throw e;
-    box.innerHTML = `<p class="text-red-400 text-sm">${esc(e.message)}</p>`;
-  }
-}
-
 // ------------------------------ FIXAS --------------------------------------
 async function telaFixas() {
   const [recs, conta] = await Promise.all([api("/api/recorrencias"), api("/api/conta")]);
@@ -562,20 +483,11 @@ async function baixarBackup() {
 }
 
 // ------------------------------ início -------------------------------------
-function textoCompartilhado(p) {
-  const partes = [];
-  for (const campo of ["title", "text", "url"]) {
-    const v = (p.get(campo) || "").trim();
-    if (v && !partes.some((x) => x.includes(v))) partes.push(v);
-  }
-  return partes.join("\n");
-}
-
 async function iniciar() {
   aplicarTemaSteam(state.settings);
   const p = new URLSearchParams(location.search);
   if (p.size) {
-    sessionStorage.setItem("pendente", JSON.stringify({ texto: textoCompartilhado(p), novo: p.get("novo") }));
+    sessionStorage.setItem("pendente", JSON.stringify({ novo: p.get("novo") }));
     history.replaceState({}, "", "/");
   }
   if (!localStorage.getItem(TOKEN_KEY)) return telaLogin();
@@ -589,16 +501,10 @@ async function iniciar() {
     if (!$("#b-entrada")) return;
     sessionStorage.removeItem("pendente");
     abrirForm(pendente.novo);
-  } else if (pendente?.texto) {
-    await ir("auto");
-    if (!$("#texto")) return;
-    sessionStorage.removeItem("pendente");
-    $("#texto").value = pendente.texto;
-    await registrarTexto(pendente.texto);
   } else {
     sessionStorage.removeItem("pendente");
     const hashView = location.hash.replace("#", "");
-    if (["dashboard", "lancar", "auto", "fixas"].includes(hashView)) {
+    if (["dashboard", "lancar", "fixas"].includes(hashView)) {
       history.replaceState({}, "", "/");
       await ir(hashView);
     } else {
