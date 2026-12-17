@@ -1,5 +1,7 @@
 """Ponto de entrada: `uvicorn app.main:app` (dentro da pasta backend)."""
 import html
+import json
+import logging
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -7,6 +9,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 from . import models  # noqa: F401  (registra as tabelas no metadata)
 from .auth import auth_router
@@ -24,6 +27,13 @@ from .settings import (
     sincronizar_uploads_persistentes,
 )
 from .stats import stats_router
+from .xp import (
+    garantir_gatilhos,
+    resumo_para_cabecalho,
+    sincronizar_xp,
+    verificar_integridade,
+    xp_router,
+)
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent.parent / "frontend"
 STATIC_DIR.mkdir(parents=True, exist_ok=True)
@@ -34,10 +44,13 @@ async def lifespan(_: FastAPI):
     carregar_settings()  # aborta a subida se faltar senha/segredo
     Base.metadata.create_all(engine)
     migrar_esquema()
+    garantir_gatilhos()  # histórico de XP imutável (UPDATE/DELETE abortam)
     sincronizar_uploads_persistentes()
     with SessionLocal() as db:
         semear(db)
         processar_recorrencias(db)
+        sincronizar_xp(db)          # concede XP retroativo na 1ª vez; idempotente depois
+        verificar_integridade(db)   # confere a cadeia de hash e reconstrói perfil/níveis se preciso
     yield
 
 
@@ -57,6 +70,33 @@ async def _desativar_cache_estatico(request: Request, call_next):
         response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
+    return response
+
+
+def _xp_apos_escrita() -> str | None:
+    with SessionLocal() as db:
+        resumo = resumo_para_cabecalho(db, sincronizar_xp(db))
+    # ensure_ascii: o valor do header precisa ser ASCII/latin-1
+    return json.dumps(resumo, separators=(",", ":"), ensure_ascii=True) if resumo else None
+
+
+@app.middleware("http")
+async def _conceder_xp(request: Request, call_next):
+    """Após qualquer escrita bem-sucedida na API, concede o XP pendente e avisa o frontend (header X-XP)."""
+    response = await call_next(request)
+    caminho = request.url.path
+    if (
+        request.method in ("POST", "PUT", "PATCH", "DELETE")
+        and caminho.startswith("/api/")
+        and not caminho.startswith(("/api/v1/xp", "/api/auth"))
+        and 200 <= response.status_code < 300
+    ):
+        try:
+            cabecalho = await run_in_threadpool(_xp_apos_escrita)
+            if cabecalho:
+                response.headers["X-XP"] = cabecalho
+        except Exception:  # noqa: BLE001  (XP nunca pode derrubar uma requisição)
+            logging.getLogger("balanco.xp").exception("Falha ao conceder XP após a requisição")
     return response
 
 
@@ -117,6 +157,7 @@ app.include_router(auth_router)
 app.include_router(public_settings_router)
 app.include_router(settings_router)
 app.include_router(stats_router)
+app.include_router(xp_router)
 app.include_router(credit_card_router)
 app.include_router(router)
 

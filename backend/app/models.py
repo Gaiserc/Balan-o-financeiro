@@ -152,6 +152,61 @@ class Conta(Base):
     saldo_inicial_centavos: Mapped[int] = mapped_column(Integer, default=0)
 
 
+class XpEvento(Base):
+    """Livro-razão de XP: APPEND-ONLY (gatilhos do SQLite bloqueiam UPDATE/DELETE).
+
+    É a única fonte da verdade do progresso. Não tem FK para `transacoes` de propósito:
+    apagar um lançamento nunca apaga (nem altera) o histórico de XP. Cada linha encadeia o
+    hash da anterior, então qualquer adulteração/corrupção é detectável.
+    """
+
+    __tablename__ = "xp_eventos"
+    __table_args__ = (
+        UniqueConstraint("chave", name="uq_xp_evento_chave"),   # idempotência: nunca paga 2x
+        CheckConstraint("pontos >= 0", name="ck_xp_evento_pontos"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    chave: Mapped[str] = mapped_column(String(80))
+    # lancamento | limite (0 XP, limite diário) | streak | marco | fatura
+    tipo: Mapped[str] = mapped_column(String(20))
+    pontos: Mapped[int] = mapped_column(Integer)
+    descricao: Mapped[str] = mapped_column(String(160), default="")
+    dia: Mapped[date] = mapped_column(Date)            # dia ao qual o limite diário se aplica
+    dia_registro: Mapped[date] = mapped_column(Date)   # dia (Brasília) em que o XP foi concedido
+    transacao_ref: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # sem FK
+    criado_em: Mapped[str] = mapped_column(String(24))  # ISO-8601 UTC
+    xp_total_apos: Mapped[int] = mapped_column(Integer)
+    nivel_apos: Mapped[int] = mapped_column(Integer)
+    hash_anterior: Mapped[str] = mapped_column(String(64))
+    hash: Mapped[str] = mapped_column(String(64))
+
+
+class XpNivel(Base):
+    """Histórico de level-ups (um registro por nível alcançado). Append-only e reconstruível do livro-razão."""
+
+    __tablename__ = "xp_niveis"
+
+    nivel: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    alcancado_em: Mapped[str] = mapped_column(String(24))
+    xp_total: Mapped[int] = mapped_column(Integer)
+    classe: Mapped[str] = mapped_column(String(80))
+    titulo: Mapped[str] = mapped_column(Text)
+    tema: Mapped[str] = mapped_column(String(60))
+
+
+class XpPerfil(Base):
+    """Cache do progresso (Singleton id=1). Sempre recalculável a partir de `xp_eventos`."""
+
+    __tablename__ = "xp_perfil"
+    __table_args__ = (CheckConstraint("id = 1", name="ck_xp_perfil_singleton"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    xp_total: Mapped[int] = mapped_column(Integer, default=0)
+    nivel: Mapped[int] = mapped_column(Integer, default=0)
+    atualizado_em: Mapped[str] = mapped_column(String(24), default="")
+
+
 class UserSettings(Base):
     """Configurações visuais (estilo Steam) e financeiras do usuário — Formato Singleton (id=1)."""
 
