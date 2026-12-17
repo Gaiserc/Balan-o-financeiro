@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f172a">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>BalanÃ§o</title>
+  <title>Balanço</title>
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -34,7 +34,7 @@
 <body class="bg-slate-950 text-white min-h-screen select-none"
       style="background-image: url('{{ settings.background_gif_url }}'); background-size: cover; background-position: center; background-attachment: fixed;">
   <div class="min-h-screen bg-slate-950/50 backdrop-blur-[1px]">
-    <!-- CabeÃ§alho Estilo Perfil da Steam (VisÃ­vel quando logado) -->
+    <!-- Cabeçalho Estilo Perfil da Steam (Visível quando logado) -->
     <header id="steam-header" class="hidden max-w-md mx-auto px-4 pt-safe">
       <div class="mt-3 rounded-3xl bg-gray-900/60 backdrop-blur-md border border-white/10 text-white px-4 py-3 flex items-center justify-between shadow-xl">
         <div class="flex items-center gap-3 min-w-0">
@@ -45,7 +45,7 @@
           </a>
           <div class="min-w-0">
             <p class="text-sm font-extrabold truncate">
-              OlÃ¡, <span id="steam-name">{{ settings.nome_exibicao }}</span>
+              Olá, <span id="steam-name">{{ settings.nome_exibicao }}</span>
             </p>
             <p id="steam-title" class="text-[11px] text-slate-300 truncate">{{ settings.titulo_perfil }}</p>
           </div>
@@ -53,11 +53,11 @@
         <div class="flex items-center gap-1.5 shrink-0">
           <button type="button" id="btn-fixas-top" title="Contas Fixas"
                   class="w-9 h-9 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/10 flex items-center justify-center text-base">
-            ðŸ”
+            🔁
           </button>
-          <a href="/settings.html" title="ConfiguraÃ§Ãµes e Estilo Steam"
+          <a href="/settings.html" title="Configurações e Estilo Steam"
              class="w-9 h-9 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/10 flex items-center justify-center text-base">
-            âš™ï¸
+            ⚙️
           </a>
         </div>
       </div>
@@ -69,11 +69,11 @@
   <!-- Menu Inferior com Glassmorphism -->
   <nav id="nav" class="hidden fixed bottom-0 inset-x-0 bg-gray-900/60 backdrop-blur-md border-t border-white/10 text-white pb-safe z-40">
     <div class="max-w-md mx-auto grid grid-cols-5 text-[11px]">
-      <button data-nav="dashboard" class="py-3 flex flex-col items-center gap-1"><span class="text-xl">ðŸ“Š</span>InÃ­cio</button>
-      <button data-nav="lancar"    class="py-3 flex flex-col items-center gap-1"><span class="text-xl">âž•</span>LanÃ§ar</button>
-      <a href="/credit_card.html"  class="py-3 flex flex-col items-center gap-1 text-slate-300 hover:text-rose-400"><span class="text-xl">ðŸ’³</span>CartÃ£o</a>
-      <a href="/stats.html"        class="py-3 flex flex-col items-center gap-1 text-slate-300 hover:text-emerald-400"><span class="text-xl">ðŸ“ˆ</span>Insights</a>
-      <a href="/settings.html"     class="py-3 flex flex-col items-center gap-1 text-slate-300 hover:text-white"><span class="text-xl">âš™ï¸</span>Config</a>
+      <button data-nav="dashboard" class="py-3 flex flex-col items-center gap-1"><span class="text-xl">📊</span>Início</button>
+      <button data-nav="lancar"    class="py-3 flex flex-col items-center gap-1"><span class="text-xl">➕</span>Lançar</button>
+      <a href="/credit_card.html"  class="py-3 flex flex-col items-center gap-1 text-slate-300 hover:text-rose-400"><span class="text-xl">💳</span>Cartão</a>
+      <a href="/stats.html"        class="py-3 flex flex-col items-center gap-1 text-slate-300 hover:text-emerald-400"><span class="text-xl">📈</span>Insights</a>
+      <a href="/settings.html"     class="py-3 flex flex-col items-center gap-1 text-slate-300 hover:text-white"><span class="text-xl">⚙️</span>Config</a>
     </div>
   </nav>
 

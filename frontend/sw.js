@@ -1,4 +1,4 @@
-﻿// Service worker: app shell offline. A API nunca Ã© cacheada (dados sempre frescos).
+// Service worker: app shell offline. A API nunca é cacheada (dados sempre frescos).
 const CACHE = "balanco-v8";
 const SHELL = ["/", "/settings.html", "/credit_card.html", "/stats.html", "/app.js?v=8", "/manifest.json", "/icon.svg", "/icon-192.png", "/icon-512.png"];
 
