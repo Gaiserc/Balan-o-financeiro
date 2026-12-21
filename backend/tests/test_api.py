@@ -295,7 +295,6 @@ def test_user_settings_singleton_upload_and_steam_theme(client):
         "/api/v1/settings/update",
         data={
             "nome_exibicao": "Erick Gamer",
-            "titulo_perfil": "Nível 99 • Mestre das Finanças",
             "button_color": "#8b5cf6",
             "cartao_dia_fechamento": 20,
             "cartao_dia_vencimento": 28,

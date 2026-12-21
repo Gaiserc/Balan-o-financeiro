@@ -219,7 +219,8 @@ class UserSettings(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
     # Visuais (Perfil Steam + Tema)
     nome_exibicao: Mapped[str] = mapped_column(String(60), default="Erick")
-    titulo_perfil: Mapped[str] = mapped_column(String(80), default="Nível 42 · Controle Financeiro")
+    # coluna legada mantida apenas para compatibilidade de schema com bancos SQLite existentes
+    titulo_perfil: Mapped[str] = mapped_column(String(80), default="")
     avatar_url: Mapped[str] = mapped_column(String(300), default="/icon.svg")
     background_gif_url: Mapped[str] = mapped_column(String(300), default="")
     button_color: Mapped[str] = mapped_column(String(16), default="#10b981")

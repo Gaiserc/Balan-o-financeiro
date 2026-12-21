@@ -205,7 +205,6 @@ class CreditCardSummaryResponse(BaseModel):
 class UserSettingsOut(BaseModel):
     id: int = 1
     nome_exibicao: str = "Erick"
-    titulo_perfil: str = "Nível 42 · Controle Financeiro"
     avatar_url: str = "/icon.svg"
     background_gif_url: str = ""
     button_color: str = "#10b981"
@@ -217,7 +216,6 @@ class UserSettingsOut(BaseModel):
 
 class UserSettingsUpdateIn(BaseModel):
     nome_exibicao: Optional[str] = Field(default=None, max_length=60)
-    titulo_perfil: Optional[str] = Field(default=None, max_length=80)
     avatar_url: Optional[str] = Field(default=None, max_length=300)
     background_gif_url: Optional[str] = Field(default=None, max_length=300)
     button_color: Optional[str] = Field(default=None, max_length=16)

@@ -30,7 +30,6 @@
   <script>
     window.__INITIAL_SETTINGS__ = {
       nome_exibicao: "{{ settings.nome_exibicao }}",
-      titulo_perfil: "{{ settings.titulo_perfil }}",
       avatar_url: "{{ settings.avatar_url }}",
       background_gif_url: "{{ settings.background_gif_url }}",
       button_color: "{{ settings.button_color }}"
@@ -69,7 +68,6 @@
               <p id="xp-header-title" class="text-[11px] text-slate-300 line-clamp-2 leading-tight mt-0.5 group-hover:text-white transition-colors">
                 Mendigo de Moedas Soltas
               </p>
-              <span id="steam-title" class="hidden">{{ settings.titulo_perfil }}</span>
             </button>
           </div>
           <div class="flex items-center gap-1.5 shrink-0 self-start">
@@ -154,6 +152,6 @@
 
   <div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-24 z-50 hidden px-5 py-3 rounded-full text-sm font-medium shadow-lg"></div>
 
-  <script src="/app.js?v=9"></script>
+  <script src="/app.js?v=10"></script>
 </body>
 </html>

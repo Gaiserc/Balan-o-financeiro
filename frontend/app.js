@@ -13,7 +13,6 @@ const state = {
   xpCatalogo: null,
   settings: window.__INITIAL_SETTINGS__ || {
     nome_exibicao: "Erick",
-    titulo_perfil: "Jornada Rumo ao Nível 1001",
     avatar_url: "/icon.svg",
     background_gif_url: "",
     button_color: "#10b981",
@@ -54,10 +53,8 @@ function aplicarTemaSteam(s) {
     : "none";
   const $av = $("#steam-avatar");
   const $nm = $("#steam-name");
-  const $tt = $("#steam-title");
   if ($av) $av.src = state.settings.avatar_url || "/icon.svg";
   if ($nm) $nm.textContent = state.settings.nome_exibicao || "Erick";
-  if ($tt) $tt.textContent = state.settings.titulo_perfil || "";
 }
 
 function atualizarHeaderXp(p) {

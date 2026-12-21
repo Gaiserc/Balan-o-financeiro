@@ -64,7 +64,6 @@ def obter_ou_criar_settings(db: Session) -> tuple[UserSettings, CreditCard]:
         cfg = UserSettings(
             id=1,
             nome_exibicao="Erick",
-            titulo_perfil="Nível 42 · Mestre das Finanças",
             avatar_url="/icon.svg",
             background_gif_url="",
             button_color="#10b981",
@@ -82,7 +81,6 @@ def _settings_out(cfg: UserSettings, cartao: CreditCard) -> schemas.UserSettings
     return schemas.UserSettingsOut(
         id=1,
         nome_exibicao=cfg.nome_exibicao or "Erick",
-        titulo_perfil=cfg.titulo_perfil or "Nível 42 · Controle Financeiro",
         avatar_url=cfg.avatar_url or "/icon.svg",
         background_gif_url=cfg.background_gif_url or "",
         button_color=cfg.button_color or "#10b981",
@@ -124,7 +122,6 @@ def get_public_theme(db: Session = Depends(get_db)):
     cfg, _ = obter_ou_criar_settings(db)
     return {
         "nome_exibicao": cfg.nome_exibicao or "Erick",
-        "titulo_perfil": cfg.titulo_perfil or "Nível 42 · Controle Financeiro",
         "avatar_url": cfg.avatar_url or "/icon.svg",
         "background_gif_url": cfg.background_gif_url or "",
         "button_color": cfg.button_color or "#10b981",
@@ -245,11 +242,6 @@ async def update_settings(
         nome = str(dados["nome_exibicao"]).strip()
         if nome:
             cfg.nome_exibicao = nome[:60]
-
-    if "titulo_perfil" in dados and dados["titulo_perfil"] is not None:
-        titulo = str(dados["titulo_perfil"]).strip()
-        if titulo:
-            cfg.titulo_perfil = titulo[:80]
 
     if "avatar_url" in dados and dados["avatar_url"] is not None:
         url_av = str(dados["avatar_url"]).strip()

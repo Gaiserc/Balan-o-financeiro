@@ -53,24 +53,28 @@
         <span class="text-xs uppercase tracking-widest text-slate-300 font-bold">⚙️ Customização Steam</span>
       </header>
 
-      <!-- Preview do Cabeçalho Estilo Perfil da Steam -->
+      <!-- Preview do Cabeçalho Estilo Perfil da Steam (com Nível, Classe e Título do RPG) -->
       <section class="mt-3 rounded-3xl bg-gray-900/60 backdrop-blur-md border border-white/10 text-white p-5 shadow-2xl flex items-center gap-4">
         <div class="relative shrink-0">
           <img :src="cfg.avatar_url || '/icon.svg'" alt="Avatar"
                class="w-20 h-20 rounded-full object-cover border-2 ring-dynamic bg-slate-800">
-          <span class="absolute -bottom-1 -right-1 w-5 h-5 rounded-full border-2 border-slate-900"
-                :style="`background-color: ${cfg.button_color}`" title="Online"></span>
+          <span class="absolute -bottom-1 -right-1 min-w-6 h-6 px-1.5 rounded-full border-2 border-slate-950 text-[11px] font-black flex items-center justify-center text-slate-950 shadow"
+                :style="`background-color: ${xp.cor || cfg.button_color}`"
+                x-text="xp.nivel">0</span>
         </div>
         <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
             <h1 class="text-xl font-extrabold truncate" x-text="cfg.nome_exibicao || 'Erick'">{{ settings.nome_exibicao }}</h1>
-            <span class="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full font-bold text-white"
-                  :style="`background-color: ${cfg.button_color}`">PRO</span>
+            <span class="text-[10px] px-2.5 py-0.5 rounded-full font-extrabold bg-white/10 border border-white/15 text-slate-100 whitespace-nowrap"
+                  x-text="`${xp.emoji} Nv. ${xp.nivel} · ${xp.classe}`">⚔️ Nv. 0 · Plebeu</span>
           </div>
-          <p class="text-xs text-slate-300 truncate mt-0.5" x-text="cfg.titulo_perfil">{{ settings.titulo_perfil }}</p>
-          <p class="text-[11px] text-slate-400 mt-1">
-            Cor ativa: <span class="font-mono font-semibold text-white" x-text="cfg.button_color"></span>
-          </p>
+          <p class="text-xs italic text-slate-300 mt-1 leading-snug" x-text="`« ${xp.titulo} »`">« Mendigo de Moedas Soltas »</p>
+          <div class="flex items-center justify-between gap-2 mt-2">
+            <p class="text-[11px] text-slate-400">
+              Cor ativa: <span class="font-mono font-semibold text-white" x-text="cfg.button_color"></span>
+            </p>
+            <a href="/#xp" class="text-[11px] font-bold text-emerald-300 hover:underline">🏆 Ver Grimório RPG →</a>
+          </div>
         </div>
       </section>
 
@@ -147,17 +151,13 @@
                 class="mt-4 flex flex-col gap-4">
             <input type="hidden" name="aba" value="perfil">
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label class="text-xs uppercase tracking-wider text-slate-300 block mb-1">Seu Nome (Saudação)</label>
-                <input name="nome_exibicao" x-model="cfg.nome_exibicao" maxlength="60" required
-                       class="w-full rounded-2xl bg-black/40 border border-white/10 px-4 py-3 text-sm outline-none select-text focus:border-white/40">
-              </div>
-              <div>
-                <label class="text-xs uppercase tracking-wider text-slate-300 block mb-1">Título / Status Gamer</label>
-                <input name="titulo_perfil" x-model="cfg.titulo_perfil" maxlength="80"
-                       class="w-full rounded-2xl bg-black/40 border border-white/10 px-4 py-3 text-sm outline-none select-text focus:border-white/40">
-              </div>
+            <div>
+              <label class="text-xs uppercase tracking-wider text-slate-300 block mb-1">Seu Nome (Saudação)</label>
+              <input name="nome_exibicao" x-model="cfg.nome_exibicao" maxlength="60" required
+                     class="w-full rounded-2xl bg-black/40 border border-white/10 px-4 py-3 text-sm outline-none select-text focus:border-white/40">
+              <p class="text-[11px] text-slate-400 mt-1">
+                Classes e títulos agora evoluem automaticamente pelo sistema RPG (Nível 0 ao 1001).
+              </p>
             </div>
 
             <!-- Seletor de Cor Primária (input type="color" + Presets) -->
@@ -345,9 +345,15 @@
     function settingsApp() {
       return {
         tab: "perfil",
+        xp: {
+          nivel: 0,
+          classe: "Plebeu",
+          titulo: "Mendigo de Moedas Soltas",
+          emoji: "⚔️",
+          cor: "#94a3b8",
+        },
         cfg: {
           nome_exibicao: "{{ settings.nome_exibicao }}",
-          titulo_perfil: "{{ settings.titulo_perfil }}",
           avatar_url: "{{ settings.avatar_url }}",
           background_gif_url: "{{ settings.background_gif_url }}",
           button_color: "{{ settings.button_color }}",
@@ -370,10 +376,17 @@
           const tk = localStorage.getItem(TOKEN_KEY);
           if (!tk) return;
           try {
-            const res = await fetch("/api/v1/settings", { headers: { Authorization: `Bearer ${tk}` } });
+            const [res, resXp] = await Promise.all([
+              fetch("/api/v1/settings", { headers: { Authorization: `Bearer ${tk}` } }),
+              fetch("/api/v1/xp/perfil", { headers: { Authorization: `Bearer ${tk}` } }),
+            ]);
             if (res.ok) {
               const s = await res.json();
               this.aplicarSettings(s);
+            }
+            if (resXp.ok) {
+              const p = await resXp.json();
+              this.xp = { ...this.xp, ...p };
             }
           } catch (_) {}
         },

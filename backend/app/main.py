@@ -117,9 +117,6 @@ def _render_pagina_com_settings(nome_arquivo: str) -> HTMLResponse:
             "{{ settings.background_gif_url }}": html.escape(cfg.background_gif_url or "", quote=True),
             "{{ settings.button_color }}": html.escape(cfg.button_color or "#10b981", quote=True),
             "{{ settings.nome_exibicao }}": html.escape(cfg.nome_exibicao or "Erick", quote=True),
-            "{{ settings.titulo_perfil }}": html.escape(
-                cfg.titulo_perfil or "Nível 42 · Controle Financeiro", quote=True
-            ),
             "{{ settings.cartao_dia_fechamento }}": str(cfg.cartao_dia_fechamento or cartao.dia_fechamento),
             "{{ settings.cartao_dia_vencimento }}": str(cfg.cartao_dia_vencimento or cartao.dia_vencimento),
             "{{ settings.cartao_limite_total }}": f"{cartao.limite_total:.2f}",
