@@ -13,7 +13,7 @@ const state = {
   xpCatalogo: null,
   chartModo: "pulso",
   pulsoBase: "mes",
-  fixasExpandidas: false,
+  ultimasExpandidas: false,
   settings: window.__INITIAL_SETTINGS__ || {
     nome_exibicao: "Erick",
     avatar_url: "/icon.svg",
@@ -527,337 +527,164 @@ async function telaDashboard() {
   const econVal = Number(ec.economia_liquida || 0);
   const ehLucro = ec.resultado_tipo === "lucro";
   const ehPerda = ec.resultado_tipo === "perda";
-  const corEconBorda = ehLucro ? "rgba(16,185,129,0.5)" : ehPerda ? "rgba(244,63,94,0.55)" : "rgba(148,163,184,0.35)";
-  const corEconTexto = ehLucro ? "text-emerald-400" : ehPerda ? "text-rose-400" : "text-slate-200";
-  const badgeResultado = ehLucro
-    ? "🟢 LUCRO / ECONOMIA DO MÊS"
-    : ehPerda
-      ? "🔴 PERDA / DÉFICIT DO MÊS"
-      : "⚪ MÊS EM EQUILÍBRIO";
-
-  const somaFluxo = Math.max(0.01, (d.entradas_mes || 0) + (d.gasto_total || 0));
-  const pctBarraEnt = d.entradas_mes > 0 ? Math.round((d.entradas_mes / somaFluxo) * 100) : 0;
-  const pctBarraSai = d.gasto_total > 0 ? 100 - pctBarraEnt : 0;
+  const corEconBorda = ehLucro ? "rgba(16,185,129,0.45)" : ehPerda ? "rgba(244,63,94,0.5)" : "rgba(255,255,255,0.12)";
+  const corEconTexto = ehLucro ? "text-emerald-400" : ehPerda ? "text-rose-400" : "text-slate-100";
+  const badgeResultado = ehLucro ? "🟢 Economia do mês" : ehPerda ? "🔴 Déficit do mês" : "⚪ Equilíbrio";
 
   const fx = ec.fixas || {};
   const totalFixas = Number(fx.total_mensal_ativas || 0);
-  const pctFixasPagas = totalFixas > 0 ? Math.min(100, Math.round((fx.lancadas_valor / totalFixas) * 100)) : 0;
-  const compPct = Number(fx.comprometimento_renda_pct || 0);
-  const corComp = compPct > 70 ? "text-rose-400 border-rose-400/40 bg-rose-500/15"
-    : compPct > 45 ? "text-amber-300 border-amber-400/40 bg-amber-500/15"
-      : "text-emerald-300 border-emerald-400/40 bg-emerald-500/15";
-
-  const pendentes = (xpP?.missoes_hoje || []).filter((m) => !m.concluida && m.id !== "fatura");
-  const proxMissao = pendentes[0];
+  const listaUltimas = state.ultimasExpandidas ? d.ultimas : d.ultimas.slice(0, 5);
 
   $app.innerHTML = `
-    <header class="flex items-center justify-between py-3">
-      <button id="mes-ant" class="w-10 h-10 rounded-full ${GLASS} text-xl">‹</button>
-      <h1 class="font-bold tracking-wide">${nomeMes(d.mes)}</h1>
-      <button id="mes-prox" class="w-10 h-10 rounded-full ${GLASS} text-xl ${ehMesAtual ? "opacity-30" : ""}">›</button>
+    <header class="flex items-center justify-between py-2.5">
+      <button id="mes-ant" class="w-9 h-9 rounded-full ${GLASS} text-lg">‹</button>
+      <h1 class="text-sm font-bold tracking-wide">${nomeMes(d.mes)}</h1>
+      <button id="mes-prox" class="w-9 h-9 rounded-full ${GLASS} text-lg ${ehMesAtual ? "opacity-30" : ""}">›</button>
     </header>
 
-    ${xpP ? `
-    <section id="card-xp-dash" class="mb-4 rounded-3xl ${GLASS} px-4 py-3 shadow-xl cursor-pointer hover:bg-gray-900/75 transition-colors"
-             style="border-color: ${esc(xpP.cor || "#10b981")}44">
-      <div class="flex items-center justify-between gap-2">
-        <div class="min-w-0">
-          <p class="text-[11px] uppercase tracking-wider font-extrabold" style="color:${esc(xpP.cor || "#10b981")}">
-            ${esc(xpP.emoji)} ${esc(xpP.tema)} · ${xpP.lancamentos_restantes_hoje}/${xpP.limite_lancamentos_dia} bônus restantes hoje
-          </p>
-          <p class="text-xs text-slate-200 mt-0.5 truncate">
-            ${proxMissao
-              ? `🎯 Próximo bônus: <strong>${esc(proxMissao.titulo)}</strong> (+${proxMissao.xp} XP · ${esc(proxMissao.progresso)})`
-              : `✅ Todas as metas diárias concluídas! (+${fmtInt(xpP.xp_hoje)} XP hoje)`}
-          </p>
-        </div>
-        <span class="shrink-0 text-xs font-bold px-2.5 py-1 rounded-full bg-white/10 border border-white/15">
-          🏆 Nv. ${xpP.nivel}
-        </span>
-      </div>
-    </section>` : ""}
-
-    <!-- =============================================================== -->
-    <!-- PAINEL DE ECONOMIA (LUCRO vs PERDA) + CAIXA DISPONÍVEL          -->
-    <!-- =============================================================== -->
-    <section class="rounded-3xl p-5 ${GLASS} shadow-2xl border-2" style="border-color: ${corEconBorda}">
-      <div class="flex items-center justify-between gap-2 flex-wrap">
-        <span class="text-[11px] uppercase tracking-wider font-black ${corEconTexto}">${badgeResultado}</span>
-        ${d.entradas_mes > 0 ? `
-          <span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ${
-            ehLucro ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/30"
-              : ehPerda ? "bg-rose-500/20 text-rose-300 border border-rose-400/30"
-                : "bg-white/10 text-slate-200"
-          }">
-            ${ec.taxa_economia_percentual >= 0 ? `🐷 ${ec.taxa_economia_percentual.toFixed(1).replace(".", ",")}% poupado` : `⚠️ ${ec.taxa_economia_percentual.toFixed(1).replace(".", ",")}%`}
-          </span>` : ""}
-      </div>
-
-      <div class="flex items-baseline justify-between gap-2 mt-1.5 flex-wrap">
-        <p class="text-3xl sm:text-4xl font-black tracking-tight ${corEconTexto}">
-          ${econVal > 0 ? "+" : ""}${brl(econVal)}
-        </p>
-        ${ec.tem_dados_mes_anterior ? `
-          <span class="text-[11px] font-bold ${ec.variacao_economia >= 0 ? "text-emerald-300" : "text-rose-300"}">
-            ${ec.variacao_economia >= 0 ? "▲ +" : "▼ "}${brl(ec.variacao_economia)} vs mês ant.
-          </span>` : ""}
-      </div>
-
-      <!-- Barra comparativa Entradas vs Saídas -->
-      <div class="mt-3">
-        <div class="flex justify-between text-xs font-semibold mb-1">
-          <span class="text-emerald-400">▲ Entradas: +${brl(d.entradas_mes)} (${ec.qtd_entradas || 0})</span>
-          <span class="text-rose-400">▼ Saídas: −${brl(d.gasto_total)} (${ec.qtd_saidas || 0})</span>
-        </div>
-        <div class="h-2.5 rounded-full bg-black/55 border border-white/10 overflow-hidden flex">
-          <div class="h-full bg-emerald-500 transition-all duration-500" style="width:${pctBarraEnt}%"></div>
-          <div class="h-full bg-rose-500 transition-all duration-500" style="width:${pctBarraSai}%"></div>
-        </div>
-      </div>
-
-      <!-- Projeção de Fim de Mês + Ritmo Diário + Caixa Geral -->
-      <div class="grid grid-cols-2 gap-2.5 mt-3.5 text-xs">
-        <div class="rounded-2xl bg-black/35 border border-white/10 p-3">
-          <p class="text-[10px] uppercase tracking-wider text-slate-400">Caixa Disponível</p>
-          <p class="text-base font-extrabold mt-0.5 ${ok ? "text-emerald-400" : "text-red-400"}">${brl(d.sobra)}</p>
-          <p class="text-[10px] text-slate-400 mt-0.5">Contas ${brl(d.saldo_contas)}</p>
-        </div>
-        <div class="rounded-2xl bg-black/35 border border-white/10 p-3">
-          <p class="text-[10px] uppercase tracking-wider text-slate-400">Projeção Fim do Mês</p>
-          <p class="text-base font-extrabold mt-0.5 ${(ec.projecao_economia_fim_mes || 0) >= 0 ? "text-emerald-400" : "text-rose-400"}">
-            ${(ec.projecao_economia_fim_mes || 0) > 0 ? "+" : ""}${brl(ec.projecao_economia_fim_mes || 0)}
-          </p>
-          <p class="text-[10px] text-slate-400 mt-0.5">Ritmo: ${brl(ec.media_gasto_diario || 0)}/dia</p>
-        </div>
-      </div>
-
-      <div class="mt-3 flex items-center justify-between gap-2">
-        <span class="text-[11px] text-slate-300">
-          Total bruto c/ contas: <strong class="text-white">${brl(d.o_que_tenho)}</strong>
-        </span>
-        <a href="/stats.html?ano=${d.mes.split("-")[0]}&mes=${Number(d.mes.split("-")[1])}"
-           class="inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-bold text-white shadow"
-           style="background-color: var(--btn-color)">
-          📈 Análise completa →
-        </a>
-      </div>
-    </section>
-
-    <!-- =============================================================== -->
-    <!-- GRÁFICO DINÂMICO: SOBE NAS ENTRADAS (▲) E DESCE NAS SAÍDAS (▼)  -->
-    <!-- =============================================================== -->
-    <section class="mt-5 rounded-3xl ${GLASS} p-5 shadow-xl">
-      <div class="flex items-center justify-between gap-2 flex-wrap">
+    <!-- 1. CARD PRINCIPAL: RESUMO + GRÁFICO VIVO DE ECONOMIA -->
+    <section class="rounded-3xl p-4 ${GLASS} shadow-2xl border" style="border-color: ${corEconBorda}">
+      <div class="flex items-start justify-between gap-2">
         <div>
-          <h2 class="text-sm uppercase tracking-wider font-extrabold text-white flex items-center gap-1.5">
-            ⚡ Curva Viva de Economia
-          </h2>
-          <p id="chart-economia-sub" class="text-[11px] text-slate-300 mt-0.5">
-            Entradas sobem (🟢) · Saídas descem (🔴)
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="text-[11px] uppercase tracking-wider font-extrabold ${corEconTexto}">${badgeResultado}</span>
+            ${d.entradas_mes > 0 ? `
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/10 text-slate-200">
+                ${ec.taxa_economia_percentual.toFixed(0)}%
+              </span>` : ""}
+          </div>
+          <p class="text-3xl font-black tracking-tight mt-0.5 ${corEconTexto}">
+            ${econVal > 0 ? "+" : ""}${brl(econVal)}
           </p>
+        </div>
+        <div class="text-right">
+          <span class="text-[10px] uppercase tracking-wider text-slate-400">Caixa Livre</span>
+          <p class="text-base font-extrabold ${ok ? "text-emerald-400" : "text-red-400"}">${brl(d.sobra)}</p>
+        </div>
+      </div>
+
+      <!-- Resumo em 1 linha: Entradas, Saídas e Fixas -->
+      <div class="mt-2.5 flex items-center justify-between gap-2 text-[11px] rounded-2xl bg-black/35 border border-white/10 px-3 py-2">
+        <span class="text-emerald-400 font-bold">▲ +${brl(d.entradas_mes)}</span>
+        <span class="text-rose-400 font-bold">▼ −${brl(d.gasto_total)}</span>
+        <button type="button" id="btn-ir-fixas" class="text-slate-300 hover:text-white font-semibold truncate">
+          🔁 Fixas: ${brl(totalFixas)}${fx.pendentes_qtd > 0 ? ` (${fx.pendentes_qtd} pend.)` : ""}
+        </button>
+      </div>
+
+      <!-- Controles enxutos do Gráfico -->
+      <div class="mt-3 flex items-center justify-between gap-1.5">
+        <div class="inline-flex gap-1 p-1 rounded-xl bg-black/40 border border-white/10 text-[11px]">
+          ${[
+            ["pulso", "⚡ Pulso"],
+            ["diario", "📅 Dias"],
+            ["meses", "📊 6M"],
+          ].map(([id, rot]) => `
+            <button type="button" data-chartmodo="${id}"
+                    class="px-2.5 py-1 rounded-lg font-bold transition-all ${state.chartModo === id ? "text-white shadow" : "text-slate-400 hover:text-white"}"
+                    style="${state.chartModo === id ? "background-color: var(--btn-color)" : ""}">
+              ${rot}
+            </button>
+          `).join("")}
         </div>
         <div id="box-pulso-base" class="${state.chartModo === "pulso" ? "" : "hidden"}">
           <button type="button" id="btn-toggle-base"
-                  class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-slate-200">
+                  class="text-[10px] font-bold px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-slate-200">
             ${state.pulsoBase === "patrimonio" ? "🏦 Patrimônio" : "📅 Só Mês"}
           </button>
         </div>
       </div>
 
-      <!-- Abas de modo do gráfico -->
-      <div class="mt-3 grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-black/40 border border-white/10 text-[11px]">
-        ${[
-          ["pulso", "⚡ Pulso Vivo"],
-          ["diario", "📅 Dia a Dia"],
-          ["meses", "📊 6 Meses"],
-        ].map(([id, rot]) => `
-          <button type="button" data-chartmodo="${id}"
-                  class="py-1.5 rounded-xl font-bold transition-all ${state.chartModo === id ? "text-white shadow" : "text-slate-300 hover:text-white"}"
-                  style="${state.chartModo === id ? "background-color: var(--btn-color)" : ""}">
-            ${rot}
-          </button>
-        `).join("")}
-      </div>
-
-      <div class="mt-3 relative h-52">
+      <div class="mt-2.5 relative h-44">
         <canvas id="chart-economia-dash"></canvas>
         <div id="chart-economia-vazio" class="hidden absolute inset-0 flex flex-col items-center justify-center text-center px-4">
-          <p class="text-2xl mb-1">📈</p>
-          <p class="text-xs text-slate-300 font-semibold">Sem movimentações neste mês ainda.</p>
-          <p class="text-[11px] text-slate-400 mt-0.5">Lance uma Entrada para ver a curva subir ou uma Saída para vê-la descer!</p>
+          <p class="text-xs text-slate-300 font-semibold">Sem lançamentos neste mês.</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">Adicione uma entrada (▲) ou saída (▼) abaixo!</p>
         </div>
       </div>
+      <p id="chart-economia-sub" class="text-[10px] text-slate-400 mt-1.5 truncate text-center"></p>
 
-      <!-- Botões de ação instantânea para movimentar o gráfico -->
-      <div class="mt-3 grid grid-cols-2 gap-2">
+      <div class="mt-2.5 grid grid-cols-2 gap-2">
         <button type="button" id="btn-pulso-entrada"
-                class="py-2.5 rounded-2xl bg-emerald-600/80 hover:bg-emerald-500 border border-emerald-400/30 text-xs font-extrabold text-white shadow flex items-center justify-center gap-1">
+                class="py-2 rounded-2xl bg-emerald-600/80 hover:bg-emerald-500 border border-emerald-400/30 text-xs font-extrabold text-white">
           ▲ + Entrada
         </button>
         <button type="button" id="btn-pulso-saida"
-                class="py-2.5 rounded-2xl bg-rose-600/80 hover:bg-rose-500 border border-rose-400/30 text-xs font-extrabold text-white shadow flex items-center justify-center gap-1">
+                class="py-2 rounded-2xl bg-rose-600/80 hover:bg-rose-500 border border-rose-400/30 text-xs font-extrabold text-white">
           ▼ − Saída
         </button>
       </div>
     </section>
 
-    <!-- =============================================================== -->
-    <!-- RADAR DINÂMICO DE CONTAS FIXAS                                  -->
-    <!-- =============================================================== -->
-    <section class="mt-5 rounded-3xl ${GLASS} p-5 shadow-xl">
+    <!-- 2. CARTÃO DE CRÉDITO (COMPACTO) -->
+    <section class="mt-4 rounded-3xl ${GLASS} p-4 shadow-xl">
       <div class="flex items-center justify-between gap-2">
-        <div>
-          <h2 class="text-sm uppercase tracking-wider font-extrabold text-slate-100">🔁 Termômetro das Contas Fixas</h2>
-          <p class="text-xs text-slate-300 mt-0.5">
-            ${totalFixas > 0 ? `Total fixo ativo: <strong class="text-white">${brl(totalFixas)}/mês</strong>` : "Nenhuma despesa fixa ativa cadastrada"}
-          </p>
-        </div>
-        <button type="button" id="btn-ir-fixas"
-                class="text-xs font-bold px-3 py-1.5 rounded-full bg-white/10 border border-white/10 hover:bg-white/20 shrink-0">
-          Gerenciar →
-        </button>
-      </div>
-
-      ${(fx.itens && fx.itens.length) ? `
-        <div class="mt-3 flex flex-wrap items-center gap-2 text-[11px]">
-          ${d.entradas_mes > 0 ? `
-            <span class="px-2.5 py-1 rounded-full border font-bold ${corComp}">
-              ${compPct.toFixed(1).replace(".", ",")}% das entradas comprometidas
-            </span>` : ""}
-          <span class="px-2.5 py-1 rounded-full bg-black/35 border border-white/10 text-slate-200 font-semibold">
-            ✅ Caíram: ${brl(fx.lancadas_valor)} (${fx.lancadas_qtd})
-          </span>
-          <span class="px-2.5 py-1 rounded-full bg-black/35 border border-white/10 text-amber-300 font-semibold">
-            ⏳ Faltam: ${brl(fx.pendentes_valor)} (${fx.pendentes_qtd})
-          </span>
-        </div>
-
-        <div class="mt-2.5 h-2.5 rounded-full bg-black/55 border border-white/10 overflow-hidden">
-          <div class="h-full bg-emerald-500 rounded-full transition-all duration-500" style="width:${pctFixasPagas}%"></div>
-        </div>
-
-        <div class="mt-3 rounded-2xl bg-black/35 border border-white/10 px-3.5 py-2.5 text-xs flex items-center justify-between gap-2">
-          ${fx.proxima_nome ? `
-            <span class="text-slate-200 truncate">
-              ⏰ Próxima: <strong>${esc(fx.proxima_nome)}</strong> (dia ${fx.proxima_dia}${fx.proxima_em_dias === 0 ? " · hoje" : ` · em ${fx.proxima_em_dias}d`})
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="text-xs uppercase tracking-wider font-extrabold text-rose-400">💳 ${esc(cc.nome_cartao)}</span>
+            <span class="text-[10px] text-slate-400">
+              ${cc.fatura_fechada_manualmente ? "🔒 Fechada" : `fecha em ${cc.dias_para_fechamento}d`}
             </span>
-            <span class="font-extrabold text-amber-300 shrink-0">${brl(fx.proxima_valor)}</span>
-          ` : `
-            <span class="text-emerald-300 font-semibold">✅ Todas as contas fixas ativas deste mês já foram lançadas!</span>
-          `}
-        </div>
-
-        <ul class="mt-3 space-y-1.5">
-          ${(state.fixasExpandidas ? fx.itens : fx.itens.slice(0, 4)).map((it) => `
-            <li class="flex items-center justify-between gap-2 text-xs rounded-xl bg-black/25 border border-white/5 px-3 py-2 ${it.ativa ? "" : "opacity-55"}">
-              <div class="flex items-center gap-2 min-w-0">
-                <span>${it.status_mes === "lancada" ? "✅" : it.status_mes === "pausada" ? "⏸" : "⏳"}</span>
-                <span class="truncate font-semibold">${esc(it.nome)}</span>
-                <span class="text-[10px] text-slate-400 shrink-0">dia ${it.dia_do_mes}</span>
-              </div>
-              <span class="font-bold shrink-0 ${it.tipo === "entrada" ? "text-emerald-400" : "text-slate-200"}">
-                ${it.tipo === "entrada" ? "+" : ""}${brl(it.valor)}
-              </span>
-            </li>
-          `).join("")}
-        </ul>
-        ${fx.itens.length > 4 ? `
-          <button type="button" id="btn-expandir-fixas" class="mt-2 text-xs text-slate-300 hover:text-white underline">
-            ${state.fixasExpandidas ? "Mostrar menos" : `Ver todas (${fx.itens.length})`}
-          </button>` : ""}
-      ` : `
-        <p class="mt-3 text-xs text-slate-400">
-          Cadastre aluguel, internet, streaming ou salário fixo para acompanhar automaticamente quanto sobra livre no mês.
-        </p>
-      `}
-    </section>
-
-    <!-- Seção Protagonista: Cartão de Crédito (Glassmorphism) -->
-    <section class="mt-5 rounded-3xl ${GLASS} p-5 shadow-xl">
-      <div class="flex items-center justify-between mb-3">
-        <div>
-          <span class="text-xs uppercase tracking-wider font-bold text-rose-400">💳 ${esc(cc.nome_cartao)}</span>
-          <p class="text-xs text-slate-300">
-            ${cc.fatura_fechada_manualmente ? "🔒 Fatura fechada manualmente" : `Fecha em ${cc.dias_para_fechamento}d (dia ${cc.dia_fechamento})`} · Vence dia ${cc.dia_vencimento}
+          </div>
+          <p class="text-xl font-black text-white mt-0.5">
+            ${brl(cc.fatura_atual)}
+            <span class="text-xs font-normal text-slate-400">· Próx. ${brl(cc.fatura_proxima)}</span>
           </p>
         </div>
-        <a href="/credit_card.html" class="text-xs font-bold px-3 py-1.5 rounded-full bg-white/10 border border-white/10 hover:bg-white/20">
-          Gerenciar →
-        </a>
-      </div>
-
-      <div class="grid grid-cols-2 gap-3 mb-3">
-        <div class="rounded-2xl bg-black/35 p-3 border border-white/10">
-          <span class="text-[11px] uppercase tracking-wider text-slate-300">Fatura Atual</span>
-          <p class="text-xl font-extrabold text-rose-400 mt-0.5">${brl(cc.fatura_atual)}</p>
-        </div>
-        <div class="rounded-2xl bg-black/35 p-3 border border-white/10">
-          <span class="text-[11px] uppercase tracking-wider text-slate-300">Próxima Fatura</span>
-          <p class="text-xl font-extrabold text-amber-400 mt-0.5">${brl(cc.fatura_proxima)}</p>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btn-rapido-cartao" type="button"
+                  class="px-3 py-2 rounded-2xl text-xs font-bold text-white shadow"
+                  style="background-color: var(--btn-color)">
+            + Cartão
+          </button>
+          <a href="/credit_card.html"
+             class="px-3 py-2 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/10 text-xs font-semibold">
+            Ver →
+          </a>
         </div>
       </div>
-
-      <div class="flex justify-between text-xs mb-1">
-        <span class="${cc.alerta_limite ? "text-red-400 font-bold" : "text-slate-300"}">
-          Limite usado: ${brl(cc.limite_utilizado)} (${cc.percentual_utilizado}%)
-        </span>
-        <span class="text-emerald-400 font-semibold">Disp: ${brl(cc.limite_disponivel)}</span>
-      </div>
-      <div class="h-3 bg-black/50 rounded-full overflow-hidden border border-white/10 p-0.5">
+      <div class="mt-2.5 h-2 bg-black/50 rounded-full overflow-hidden border border-white/10">
         <div class="h-full rounded-full ${corBarra}" style="width:${larguraLimite}%"></div>
       </div>
+      <div class="flex justify-between text-[11px] text-slate-400 mt-1">
+        <span>Usado: ${cc.percentual_utilizado}%</span>
+        <span class="text-emerald-400 font-semibold">Disp: ${brl(cc.limite_disponivel)}</span>
+      </div>
+    </section>
 
-      <div class="mt-3 flex gap-2">
-        <button id="btn-rapido-cartao" type="button"
-          class="flex-1 py-2.5 rounded-2xl text-xs font-bold text-white shadow"
-          style="background-color: var(--btn-color)">
-          + Despesa no Cartão
-        </button>
-        <a href="/credit_card.html"
-          class="px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/10 text-xs font-semibold text-white">
-          Fatura / Pagar
+    <!-- 3. ÚLTIMOS LANÇAMENTOS (ENXUTO) -->
+    <section class="mt-4 rounded-3xl ${GLASS} p-4 shadow-xl">
+      <div class="flex items-center justify-between mb-1.5">
+        <h2 class="text-xs uppercase tracking-wider font-bold text-slate-300">Últimos lançamentos</h2>
+        <a href="/stats.html?ano=${d.mes.split("-")[0]}&mes=${Number(d.mes.split("-")[1])}"
+           class="text-[11px] font-bold text-emerald-300 hover:underline">
+          📈 Mais detalhes →
         </a>
       </div>
-    </section>
-
-    <section class="mt-5 rounded-3xl ${GLASS} p-5 shadow-xl">
-      <div class="flex items-baseline justify-between">
-        <h2 class="text-sm uppercase tracking-wide text-slate-300">Com o que gastei</h2>
-        <p class="text-xl font-bold text-red-400">${brl(d.gasto_total)}</p>
-      </div>
-      ${d.por_categoria.length ? `<ul class="mt-4 space-y-3">${d.por_categoria.map((c) => `
-        <li>
-          <div class="flex justify-between text-sm"><span>${esc(c.categoria)}</span>
-            <span class="text-slate-200">${brl(c.total)} · ${c.percentual.toFixed(0)}%</span></div>
-          <div class="h-2 bg-black/50 rounded-full mt-1 overflow-hidden">
-            <div class="h-full rounded-full" style="width:${c.percentual}%;background:${esc(c.cor)}"></div></div>
-        </li>`).join("")}</ul>`
-        : `<p class="mt-4 text-slate-400 text-sm">Nenhuma saída neste mês.</p>`}
-    </section>
-
-    <section class="mt-5 rounded-3xl ${GLASS} p-5 shadow-xl">
-      <h2 class="text-sm uppercase tracking-wide text-slate-300 mb-2">Últimos lançamentos</h2>
-      ${d.ultimas.length ? `<ul class="divide-y divide-white/10">${d.ultimas.map((t) => `
-        <li class="py-3 flex items-center gap-3 cursor-pointer" data-del="${t.id}" data-nome="${esc(t.nome)}">
-          <span class="w-2 h-8 rounded-full" style="background:${esc(t.cor || "#64748b")}"></span>
+      ${listaUltimas.length ? `<ul class="divide-y divide-white/10">${listaUltimas.map((t) => `
+        <li class="py-2.5 flex items-center gap-2.5 cursor-pointer" data-del="${t.id}" data-nome="${esc(t.nome)}">
+          <span class="w-1.5 h-6 rounded-full" style="background:${esc(t.cor || "#64748b")}"></span>
           <div class="flex-1 min-w-0">
-            <p class="truncate">${esc(t.nome)}</p>
-            <p class="text-xs text-slate-300">${dataCurta(t.data)} · ${esc(t.categoria || "Sem categoria")}${t.origem !== "manual" ? " · " + t.origem : ""}</p>
+            <p class="text-sm truncate">${esc(t.nome)}</p>
+            <p class="text-[11px] text-slate-400">${dataCurta(t.data)} · ${esc(t.categoria || "Sem categoria")}</p>
           </div>
-          <span class="font-semibold ${t.tipo === "entrada" ? "text-emerald-400" : "text-red-400"}">${t.tipo === "entrada" ? "+" : "−"}${brl(t.valor)}</span>
-        </li>`).join("")}</ul><p class="text-xs text-slate-400 mt-2">Toque em um lançamento para apagar (seu XP conquistado nunca é perdido).</p>`
-        : `<p class="text-slate-400 text-sm">Nada por aqui ainda.</p>`}
+          <span class="text-sm font-bold ${t.tipo === "entrada" ? "text-emerald-400" : "text-red-400"}">${t.tipo === "entrada" ? "+" : "−"}${brl(t.valor)}</span>
+        </li>`).join("")}</ul>
+        ${d.ultimas.length > 5 ? `
+          <button type="button" id="btn-mais-ultimas" class="mt-2 text-xs text-slate-300 hover:text-white underline">
+            ${state.ultimasExpandidas ? "Mostrar só 5" : `Ver todos (${d.ultimas.length})`}
+          </button>` : ""}`
+        : `<p class="text-slate-400 text-xs py-2">Nada por aqui ainda.</p>`}
     </section>`;
 
   renderizarGraficoEconomiaDash(ec);
 
   $("#mes-ant").onclick = () => { state.mes = mudarMes(state.mes, -1); render(); };
   $("#mes-prox").onclick = () => { if (!ehMesAtual) { state.mes = mudarMes(state.mes, 1); render(); } };
-  if ($("#card-xp-dash")) $("#card-xp-dash").onclick = () => ir("xp");
   if ($("#btn-ir-fixas")) $("#btn-ir-fixas").onclick = () => ir("fixas");
-  if ($("#btn-expandir-fixas")) {
-    $("#btn-expandir-fixas").onclick = () => {
-      state.fixasExpandidas = !state.fixasExpandidas;
+  if ($("#btn-mais-ultimas")) {
+    $("#btn-mais-ultimas").onclick = () => {
+      state.ultimasExpandidas = !state.ultimasExpandidas;
       render();
     };
   }
@@ -879,7 +706,7 @@ async function telaDashboard() {
       state.chartModo = btn.dataset.chartmodo;
       document.querySelectorAll("[data-chartmodo]").forEach((b) => {
         const ativo = b.dataset.chartmodo === state.chartModo;
-        b.className = `py-1.5 rounded-xl font-bold transition-all ${ativo ? "text-white shadow" : "text-slate-300 hover:text-white"}`;
+        b.className = `px-2.5 py-1 rounded-lg font-bold transition-all ${ativo ? "text-white shadow" : "text-slate-400 hover:text-white"}`;
         b.style.backgroundColor = ativo ? "var(--btn-color)" : "";
       });
       if ($("#box-pulso-base")) {
