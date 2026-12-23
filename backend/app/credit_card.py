@@ -4,6 +4,7 @@ from __future__ import annotations
 import calendar
 import json
 import re
+import uuid
 from datetime import date, datetime, timedelta
 from typing import Optional
 
@@ -53,6 +54,86 @@ def _mes_anterior(ano: int, mes: int) -> tuple[int, int]:
 
 def _proximo_mes(ano: int, mes: int) -> tuple[int, int]:
     return (ano + 1, 1) if mes == 12 else (ano, mes + 1)
+
+
+def _avancar_meses(ano: int, mes: int, delta: int) -> tuple[int, int]:
+    idx = (ano * 12 + (mes - 1)) + delta
+    return idx // 12, (idx % 12) + 1
+
+
+def criar_lancamentos_cartao(
+    db: Session,
+    *,
+    cartao: CreditCard,
+    valor_total_centavos: int,
+    nome_base: str,
+    categoria_id: int | None,
+    data_compra: date,
+    parcelas: int = 1,
+) -> list[Transacao]:
+    """Cria compra à vista (1x) ou parcelada (2x..48x) garantindo centavos exatos e 1 parcela por ciclo."""
+    if not (1 <= parcelas <= 48):
+        raise HTTPException(422, "A quantidade de parcelas deve estar entre 1 e 48.")
+    nome_limpo = (nome_base or "Compra no Cartão").strip()[:120]
+
+    if parcelas == 1:
+        unica = Transacao(
+            tipo=SAIDA,
+            valor_centavos=valor_total_centavos,
+            nome=nome_limpo,
+            categoria_id=categoria_id,
+            data=data_compra,
+            origem="manual",
+            metodo_pagamento="Cartão de Crédito",
+            credit_card_id=cartao.id,
+            fatura_paga=False,
+        )
+        db.add(unica)
+        return [unica]
+
+    if valor_total_centavos < parcelas:
+        raise HTTPException(422, "Valor total insuficiente para essa quantidade de parcelas.")
+
+    base_cent, resto = divmod(valor_total_centavos, parcelas)
+    grupo = uuid.uuid4().hex[:16]
+
+    fech_mes = _data_segura(data_compra.year, data_compra.month, cartao.dia_fechamento)
+    if data_compra <= fech_mes:
+        ano_c1, mes_c1 = data_compra.year, data_compra.month
+    else:
+        ano_c1, mes_c1 = _proximo_mes(data_compra.year, data_compra.month)
+
+    criadas: list[Transacao] = []
+    for k in range(1, parcelas + 1):
+        val_k = base_cent + (resto if k == 1 else 0)
+        if k == 1:
+            data_k = data_compra
+        else:
+            ano_ck, mes_ck = _avancar_meses(ano_c1, mes_c1, k - 1)
+            inicio_k, fim_k, _, _ = calcular_ciclos_fatura(cartao.dia_fechamento, ano_ck, mes_ck)
+            ano_dk, mes_dk = _avancar_meses(data_compra.year, data_compra.month, k - 1)
+            candidata = _data_segura(ano_dk, mes_dk, data_compra.day)
+            data_k = max(inicio_k, min(candidata, fim_k))
+
+        sufixo = f" ({k}/{parcelas})"
+        prefixo = re.sub(r"\s*\(\d+/\d+\)\s*$", "", nome_limpo)[: 120 - len(sufixo)]
+        p_tx = Transacao(
+            tipo=SAIDA,
+            valor_centavos=val_k,
+            nome=f"{prefixo}{sufixo}",
+            categoria_id=categoria_id,
+            data=data_k,
+            origem="manual",
+            metodo_pagamento="Cartão de Crédito",
+            credit_card_id=cartao.id,
+            fatura_paga=False,
+            parcela_atual=k,
+            total_parcelas=parcelas,
+            grupo_parcelamento=grupo,
+        )
+        db.add(p_tx)
+        criadas.append(p_tx)
+    return criadas
 
 
 def calcular_ciclos_fatura(
@@ -248,6 +329,7 @@ def obter_resumo_cartao(
     fatura_paga_ciclo_cent = int(somas.fatura_paga_ciclo_centavos or 0)
     fatura_proxima_cent = int(somas.fatura_proxima_centavos or 0)
     faturas_futuras_cent = int(somas.faturas_futuras_centavos or 0)
+    faturas_demais_cent = max(0, faturas_futuras_cent - fatura_proxima_cent)
 
     # Limite utilizado = fatura atual em aberto + faturas futuras em aberto
     utilizado_cent = fatura_atual_cent + faturas_futuras_cent
@@ -297,6 +379,7 @@ def obter_resumo_cartao(
         alerta_limite=alerta_limite,
         fatura_atual=round(fatura_atual_cent / 100, 2),
         fatura_proxima=round(fatura_proxima_cent / 100, 2),
+        faturas_demais=round(faturas_demais_cent / 100, 2),
         fatura_paga_ciclo=round(fatura_paga_ciclo_cent / 100, 2),
         saldo_principal=round(saldo_principal_cent / 100, 2),
         fatura_fechada_manualmente=fechada_manual,
@@ -484,7 +567,11 @@ _TEMPLATE_FRAGMENTOS = _jinja_env.from_string(
           {{ s.fatura_proxima | brl }}
         </p>
         <p class="text-xs text-slate-300 mt-1">
-          Compras após o fechamento caem no mês seguinte
+          {% if s.faturas_demais > 0 %}
+            + {{ s.faturas_demais | brl }} em parcelas dos meses seguintes
+          {% else %}
+            Compras após o fechamento caem no mês seguinte
+          {% endif %}
         </p>
       </div>
       <div class="mt-4 pt-2 border-t border-white/10 flex items-center justify-between text-xs text-slate-300">
@@ -526,9 +613,14 @@ _TEMPLATE_FRAGMENTOS = _jinja_env.from_string(
         <tr class="hover:bg-slate-700/30 transition-colors {% if t.fatura_paga %}opacity-60{% endif %}">
           <td class="py-3 pr-2">
             <p class="font-semibold text-slate-100 truncate max-w-[160px] sm:max-w-xs">{{ t.nome }}</p>
-            <div class="flex items-center gap-1.5 mt-0.5">
+            <div class="flex items-center gap-1.5 mt-0.5 flex-wrap">
               <span class="w-2 h-2 rounded-full" style="background: {{ t.cor or '#64748b' }}"></span>
               <span class="text-xs text-slate-400">{{ t.categoria or 'Sem categoria' }}</span>
+              {% if t.total_parcelas and t.total_parcelas > 1 %}
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-300 border border-violet-400/30 font-bold">
+                  {{ t.parcela_atual }}/{{ t.total_parcelas }}x
+                </span>
+              {% endif %}
             </div>
           </td>
           <td class="py-3 px-2">
@@ -553,6 +645,9 @@ _TEMPLATE_FRAGMENTOS = _jinja_env.from_string(
           <td class="py-3 pl-2 text-right">
             <button type="button"
               hx-delete="/api/v1/credit-card/htmx/transactions/{{ t.id }}?mes={{ s.mes_referencia }}"
+              {% if t.total_parcelas and t.total_parcelas > 1 %}
+              hx-confirm="Apagar esta compra parcelada e estornar todas as parcelas ainda em aberto?"
+              {% endif %}
               hx-swap="none"
               class="text-slate-400 hover:text-red-400 px-2 py-1 rounded-lg"
               title="Apagar compra">🗑</button>
@@ -689,10 +784,11 @@ def htmx_criar_transacao_cartao(
     nome: str = Form(""),
     categoria_id: Optional[str] = Form(None),
     data: Optional[str] = Form(None),
+    parcelas: int = Form(1),
     mes_atual: Optional[str] = Form(None),
     db: Session = Depends(get_db),
 ):
-    """Registra uma nova compra no cartão via hx-post e devolve fragmentos OOB (hx-swap-oob)."""
+    """Registra uma nova compra no cartão (à vista ou parcelada) via hx-post e devolve fragmentos OOB."""
     cartao = obter_ou_criar_cartao_padrao(db)
     valor_float = _parse_valor_form(valor)
     centavos = reais_para_centavos(valor_float)
@@ -713,26 +809,32 @@ def htmx_criar_transacao_cartao(
     else:
         data_compra = date.today()
 
-    nova = Transacao(
-        tipo=SAIDA,
-        valor_centavos=centavos,
-        nome=nome_limpo[:120],
+    criadas = criar_lancamentos_cartao(
+        db,
+        cartao=cartao,
+        valor_total_centavos=centavos,
+        nome_base=nome_limpo,
         categoria_id=cat_id,
-        data=data_compra,
-        origem="manual",
-        metodo_pagamento="Cartão de Crédito",
-        credit_card_id=cartao.id,
-        fatura_paga=False,
+        data_compra=data_compra,
+        parcelas=int(parcelas or 1),
     )
-    db.add(nova)
     db.commit()
 
     resumo = obter_resumo_cartao(db, mes=mes_atual)
     html_oob = _renderizar_fragmentos(resumo, oob=True)
 
+    if len(criadas) > 1:
+        val_parc = _jinja_env.filters["brl"](criadas[0].valor)
+        msg_ok = (
+            f"Compra '{nome_limpo}' parcelada em {len(criadas)}x de {val_parc} "
+            f"(total {_jinja_env.filters['brl'](valor_float)})!"
+        )
+    else:
+        msg_ok = f"Compra '{nome_limpo}' ({_jinja_env.filters['brl'](valor_float)}) lançada no cartão!"
+
     triggers = {
         "showToast": {
-            "message": f"Compra '{nome_limpo}' ({_jinja_env.filters['brl'](valor_float)}) lançada no cartão!",
+            "message": msg_ok,
             "type": "success",
         },
         "closeCreditModal": True,
@@ -747,24 +849,37 @@ def htmx_criar_transacao_cartao(
 def htmx_apagar_transacao_cartao(
     transacao_id: int,
     mes: Optional[str] = Query(None),
+    todas_parcelas: bool = Query(True),
     db: Session = Depends(get_db),
 ):
-    """Remove uma transação do cartão via hx-delete e atualiza a tela via hx-swap-oob."""
+    """Remove uma transação do cartão (e demais parcelas em aberto do grupo) via hx-delete."""
     t = db.get(Transacao, transacao_id)
     if t is None:
         raise HTTPException(404, "Transação não encontrada.")
     nome_removido = t.nome
-    db.delete(t)
+    qtd_removidas = 1
+    if todas_parcelas and t.grupo_parcelamento:
+        irmas = db.scalars(
+            select(Transacao).where(
+                Transacao.grupo_parcelamento == t.grupo_parcelamento,
+                (Transacao.fatura_paga.is_(False)) | (Transacao.id == t.id),
+            )
+        ).all()
+        qtd_removidas = len(irmas)
+        for p in irmas:
+            db.delete(p)
+    else:
+        db.delete(t)
     db.commit()
 
     resumo = obter_resumo_cartao(db, mes=mes)
     html_oob = _renderizar_fragmentos(resumo, oob=True)
-    triggers = {
-        "showToast": {
-            "message": f"Lançamento '{nome_removido}' removido do cartão.",
-            "type": "success",
-        }
-    }
+    msg_del = (
+        f"Compra parcelada removida ({qtd_removidas} parcelas estornadas do limite)."
+        if qtd_removidas > 1
+        else f"Lançamento '{nome_removido}' removido do cartão."
+    )
+    triggers = {"showToast": {"message": msg_del, "type": "success"}}
     return HTMLResponse(
         content=html_oob,
         headers={"HX-Trigger": json.dumps(triggers)},

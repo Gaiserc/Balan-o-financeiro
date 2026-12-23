@@ -393,5 +393,69 @@ def test_user_settings_singleton_upload_and_steam_theme(client):
             arq.unlink()
 
 
+def test_parcelamento_cartao_ciclos_limite_pagamento_e_xp(client):
+    # 1. Parcelar em método diferente de Cartão de Crédito deve retornar 422
+    r_inv = client.post("/api/transacoes", json={
+        "tipo": "saida", "valor": 300.0, "nome": "Pix errado",
+        "metodo_pagamento": "Pix/Débito", "parcelas": 3, "data": "2028-02-10",
+    })
+    assert r_inv.status_code == 422
+
+    # 2. Compra de R$ 1.000,00 em 3x no cartão em 10/02/2028 (dia de fechamento configurado anteriormente = 20)
+    # Divisão exata em centavos: 1ª = 333,34 | 2ª = 333,33 | 3ª = 333,33
+    xp_antes = client.get("/api/v1/xp/perfil").json()["xp_total"]
+    lim_antes = client.get("/api/v1/credit-card/summary?mes=2028-02").json()["limite_utilizado"]
+
+    r_ok = client.post("/api/transacoes", json={
+        "tipo": "saida", "valor": 1000.0, "nome": "Monitor Gamer",
+        "metodo_pagamento": "Cartão de Crédito", "parcelas": 3, "data": "2028-02-10",
+    })
+    assert r_ok.status_code == 201
+    p1 = r_ok.json()
+    assert p1["nome"] == "Monitor Gamer (1/3)"
+    assert p1["valor"] == pytest.approx(333.34)
+    assert p1["parcela_atual"] == 1 and p1["total_parcelas"] == 3 and p1["grupo_parcelamento"]
+
+    # XP só conta 1 compra (nunca multiplica pelas 3 parcelas)
+    xp_depois = client.get("/api/v1/xp/perfil").json()["xp_total"]
+    assert 20 <= (xp_depois - xp_antes) <= 100
+
+    # Resumo do cartão em 2028-02:
+    # - fatura_atual = 333,34 (1/3)
+    # - fatura_proxima = 333,33 (2/3)
+    # - faturas_demais = 333,33 (3/3)
+    # - limite_utilizado subiu exatamente R$ 1.000,00
+    s_fev = client.get("/api/v1/credit-card/summary?mes=2028-02").json()
+    assert s_fev["fatura_atual"] == pytest.approx(333.34)
+    assert s_fev["fatura_proxima"] == pytest.approx(333.33)
+    assert s_fev["faturas_demais"] == pytest.approx(333.33)
+    assert s_fev["limite_utilizado"] == pytest.approx(lim_antes + 1000.0)
+
+    # 3. Pagar a fatura de 2028-02 quita a parcela 1/3 e libera R$ 333,34 do limite, mantendo 2/3 e 3/3 em aberto
+    r_pay = client.post("/api/v1/credit-card/pay-invoice", data={"mes": "2028-02"}, headers={"HX-Request": "true"})
+    assert r_pay.status_code == 200
+    s_apos_pagar = client.get("/api/v1/credit-card/summary?mes=2028-02").json()
+    assert s_apos_pagar["fatura_atual"] == pytest.approx(0.0)
+    assert s_apos_pagar["limite_utilizado"] == pytest.approx(lim_antes + 666.66)
+
+    # 4. Compra parcelada via HTMX (2x de R$ 150,00) + exclusão estornando todas as parcelas em aberto
+    r_htmx = client.post("/api/v1/credit-card/htmx/transactions", data={
+        "valor": "300,00", "nome": "Teclado Mecânico", "data": "2028-05-10",
+        "parcelas": "2", "mes_atual": "2028-05",
+    })
+    assert r_htmx.status_code == 200
+    s_mai = client.get("/api/v1/credit-card/summary?mes=2028-05").json()
+    assert s_mai["fatura_atual"] == pytest.approx(150.0)
+    assert s_mai["fatura_proxima"] == pytest.approx(150.0)
+    tx_mai_id = next(t["id"] for t in s_mai["ultimas_transacoes_cartao"] if "Teclado" in t["nome"])
+
+    r_del = client.delete(f"/api/v1/credit-card/htmx/transactions/{tx_mai_id}?mes=2028-05")
+    assert r_del.status_code == 200
+    s_mai_depois = client.get("/api/v1/credit-card/summary?mes=2028-05").json()
+    assert s_mai_depois["fatura_atual"] == pytest.approx(0.0)
+    assert s_mai_depois["fatura_proxima"] == pytest.approx(0.0)
+
+
+
 
 

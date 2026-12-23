@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 import threading
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional
@@ -99,7 +100,7 @@ def _chave_tx(tid: int, criado_em: Optional[datetime]) -> str:
 
 
 def _tem_detalhe(nome: Optional[str], nome_categoria: Optional[str] = None) -> bool:
-    limpo = (nome or "").strip().lower()
+    limpo = re.sub(r"\s*\(\d+/\d+\)\s*$", "", (nome or "").strip()).strip().lower()
     if len(limpo) < 2 or limpo in _NOMES_GENERICOS:
         return False
     if nome_categoria and limpo == nome_categoria.strip().lower():
@@ -233,7 +234,10 @@ def _sincronizar(db: Session, agora_dt: datetime, hoje: date) -> dict:
             Transacao.criado_em,
         )
         .outerjoin(Categoria, Transacao.categoria_id == Categoria.id)
-        .where(Transacao.origem.in_((*ORIGENS_LANCAMENTO, ORIGEM_FATURA)))
+        .where(
+            Transacao.origem.in_((*ORIGENS_LANCAMENTO, ORIGEM_FATURA)),
+            (Transacao.parcela_atual.is_(None)) | (Transacao.parcela_atual <= 1),
+        )
         .order_by(Transacao.data, Transacao.id)
     ).all()
 

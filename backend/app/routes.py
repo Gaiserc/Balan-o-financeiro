@@ -43,6 +43,9 @@ def _transacao_out(t: Transacao) -> schemas.TransacaoOut:
         metodo_pagamento="Cartão de Crédito" if t.credit_card_id else (t.metodo_pagamento or "Pix/Débito"),
         credit_card_id=t.credit_card_id,
         fatura_paga=bool(t.fatura_paga),
+        parcela_atual=t.parcela_atual,
+        total_parcelas=t.total_parcelas,
+        grupo_parcelamento=t.grupo_parcelamento,
     )
 
 
@@ -127,6 +130,29 @@ def criar_transacao(dados: schemas.TransacaoIn, db: Session = Depends(get_db)):
 
     data = dados.data or date.today()
     centavos = reais_para_centavos(dados.valor)
+    metodo = (dados.metodo_pagamento or "Pix/Débito").strip() or "Pix/Débito"
+    tipo_final, metodo_final, cc_id = _resolver_cartao(db, dados.tipo, metodo, dados.credit_card_id)
+    parcelas = int(dados.parcelas or 1)
+
+    if parcelas > 1 and cc_id is None:
+        raise HTTPException(422, "O parcelamento está disponível apenas para compras no Cartão de Crédito.")
+
+    if cc_id is not None and parcelas > 1:
+        from .credit_card import criar_lancamentos_cartao, obter_ou_criar_cartao_padrao
+        cartao_obj = obter_ou_criar_cartao_padrao(db, cc_id)
+        criadas = criar_lancamentos_cartao(
+            db,
+            cartao=cartao_obj,
+            valor_total_centavos=centavos,
+            nome_base=nome,
+            categoria_id=categoria_id,
+            data_compra=data,
+            parcelas=parcelas,
+        )
+        db.commit()
+        db.refresh(criadas[0])
+        return _transacao_out(criadas[0])
+
     rec = None
     if dados.recorrente:
         rec = Recorrencia(
@@ -135,8 +161,6 @@ def criar_transacao(dados: schemas.TransacaoIn, db: Session = Depends(get_db)):
         )
         db.add(rec)
         db.flush()
-    metodo = (dados.metodo_pagamento or "Pix/Débito").strip() or "Pix/Débito"
-    tipo_final, metodo_final, cc_id = _resolver_cartao(db, dados.tipo, metodo, dados.credit_card_id)
     t = Transacao(
         tipo=tipo_final, valor_centavos=centavos, nome=nome, categoria_id=categoria_id, data=data,
         origem="manual", metodo_pagamento=metodo_final, credit_card_id=cc_id,
@@ -148,11 +172,25 @@ def criar_transacao(dados: schemas.TransacaoIn, db: Session = Depends(get_db)):
 
 
 @router.delete("/transacoes/{transacao_id}", status_code=204)
-def apagar_transacao(transacao_id: int, db: Session = Depends(get_db)):
+def apagar_transacao(
+    transacao_id: int,
+    todas_parcelas: bool = Query(False),
+    db: Session = Depends(get_db),
+):
     t = db.get(Transacao, transacao_id)
     if t is None:
         raise HTTPException(404, "Lançamento não encontrado.")
-    db.delete(t)
+    if todas_parcelas and t.grupo_parcelamento:
+        irmas = db.scalars(
+            select(Transacao).where(
+                Transacao.grupo_parcelamento == t.grupo_parcelamento,
+                (Transacao.fatura_paga.is_(False)) | (Transacao.id == t.id),
+            )
+        ).all()
+        for p in irmas:
+            db.delete(p)
+    else:
+        db.delete(t)
     db.commit()
 
 

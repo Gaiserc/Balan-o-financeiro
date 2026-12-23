@@ -7,6 +7,7 @@ const state = {
   tipo: null,
   catId: null,
   metodo: "Pix/Débito",
+  parcelas: 1,
   recorrente: false,
   xp: null,
   xpTab: "missoes",
@@ -217,7 +218,7 @@ function toast(msg, erro = false) {
 function ir(view) {
   if (view !== "dashboard") destruirGraficoDash();
   state.view = view;
-  if (view === "lancar") { state.tipo = null; state.recorrente = false; }
+  if (view === "lancar") { state.tipo = null; state.recorrente = false; state.parcelas = 1; }
   document.querySelectorAll("[data-nav]").forEach((b) => {
     const ativo = b.dataset.nav === view;
     b.classList.toggle("font-bold", ativo);
@@ -538,8 +539,11 @@ async function telaDashboard() {
   $app.innerHTML = `
     <header class="flex items-center justify-between py-2.5">
       <button id="mes-ant" class="w-9 h-9 rounded-full ${GLASS} text-lg">‹</button>
-      <h1 class="text-sm font-bold tracking-wide">${nomeMes(d.mes)}</h1>
-      <button id="mes-prox" class="w-9 h-9 rounded-full ${GLASS} text-lg ${ehMesAtual ? "opacity-30" : ""}">›</button>
+      <div class="flex items-center gap-2">
+        <h1 class="text-sm font-bold tracking-wide">${nomeMes(d.mes)}</h1>
+        ${!ehMesAtual ? `<button id="mes-hoje" type="button" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/10 border border-white/15 text-emerald-300">Hoje</button>` : ""}
+      </div>
+      <button id="mes-prox" class="w-9 h-9 rounded-full ${GLASS} text-lg">›</button>
     </header>
 
     <!-- 1. CARD PRINCIPAL: RESUMO + GRÁFICO VIVO DE ECONOMIA -->
@@ -628,7 +632,7 @@ async function telaDashboard() {
           </div>
           <p class="text-xl font-black text-white mt-0.5">
             ${brl(cc.fatura_atual)}
-            <span class="text-xs font-normal text-slate-400">· Próx. ${brl(cc.fatura_proxima)}</span>
+            <span class="text-xs font-normal text-slate-400">· Próx. ${brl(cc.fatura_proxima)}${cc.faturas_demais > 0 ? ` · +${brl(cc.faturas_demais)} fut.` : ""}</span>
           </p>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
@@ -662,11 +666,11 @@ async function telaDashboard() {
         </a>
       </div>
       ${listaUltimas.length ? `<ul class="divide-y divide-white/10">${listaUltimas.map((t) => `
-        <li class="py-2.5 flex items-center gap-2.5 cursor-pointer" data-del="${t.id}" data-nome="${esc(t.nome)}">
+        <li class="py-2.5 flex items-center gap-2.5 cursor-pointer" data-del="${t.id}" data-nome="${esc(t.nome)}" data-parcelado="${t.total_parcelas > 1 ? "1" : ""}">
           <span class="w-1.5 h-6 rounded-full" style="background:${esc(t.cor || "#64748b")}"></span>
           <div class="flex-1 min-w-0">
             <p class="text-sm truncate">${esc(t.nome)}</p>
-            <p class="text-[11px] text-slate-400">${dataCurta(t.data)} · ${esc(t.categoria || "Sem categoria")}</p>
+            <p class="text-[11px] text-slate-400">${dataCurta(t.data)} · ${esc(t.categoria || "Sem categoria")}${t.total_parcelas > 1 ? ` · 💳 ${t.parcela_atual}/${t.total_parcelas}x` : ""}</p>
           </div>
           <span class="text-sm font-bold ${t.tipo === "entrada" ? "text-emerald-400" : "text-red-400"}">${t.tipo === "entrada" ? "+" : "−"}${brl(t.valor)}</span>
         </li>`).join("")}</ul>
@@ -680,7 +684,8 @@ async function telaDashboard() {
   renderizarGraficoEconomiaDash(ec);
 
   $("#mes-ant").onclick = () => { state.mes = mudarMes(state.mes, -1); render(); };
-  $("#mes-prox").onclick = () => { if (!ehMesAtual) { state.mes = mudarMes(state.mes, 1); render(); } };
+  $("#mes-prox").onclick = () => { state.mes = mudarMes(state.mes, 1); render(); };
+  if ($("#mes-hoje")) $("#mes-hoje").onclick = () => { state.mes = mesAtual(); render(); };
   if ($("#btn-ir-fixas")) $("#btn-ir-fixas").onclick = () => ir("fixas");
   if ($("#btn-mais-ultimas")) {
     $("#btn-mais-ultimas").onclick = () => {
@@ -720,12 +725,18 @@ async function telaDashboard() {
     state.tipo = "saida";
     state.catId = null;
     state.metodo = "Cartão de Crédito";
+    state.parcelas = 1;
     render();
   };
   document.querySelectorAll("[data-del]").forEach((li) => li.onclick = async () => {
-    if (!confirm(`Apagar "${li.dataset.nome}"?`)) return;
-    await api(`/api/transacoes/${li.dataset.del}`, { method: "DELETE" });
-    toast("Apagado"); render();
+    const ehParc = li.dataset.parcelado === "1";
+    const pergunta = ehParc
+      ? `Apagar "${li.dataset.nome}" e estornar todas as parcelas em aberto desta compra?`
+      : `Apagar "${li.dataset.nome}"?`;
+    if (!confirm(pergunta)) return;
+    await api(`/api/transacoes/${li.dataset.del}${ehParc ? "?todas_parcelas=true" : ""}`, { method: "DELETE" });
+    toast(ehParc ? "Parcelas removidas" : "Apagado");
+    render();
   });
 }
 
@@ -761,6 +772,8 @@ async function telaLancar() {
   if (!cats.some((c) => c.id === state.catId)) state.catId = cats[0]?.id ?? null;
   const cor = state.tipo === "entrada" ? "emerald" : "red";
   const xpBase = state.tipo === "entrada" ? 25 : 20;
+  const ehCartao = state.tipo === "saida" && state.metodo === "Cartão de Crédito";
+  if (!ehCartao) state.parcelas = 1;
 
   $app.innerHTML = `
     <form id="form" class="pt-4 flex flex-col gap-4">
@@ -772,7 +785,7 @@ async function telaLancar() {
         </span>
       </div>
       <div class="rounded-3xl ${GLASS} p-5 text-center">
-        <label class="text-xs uppercase tracking-wide text-slate-300">Valor</label>
+        <label class="text-xs uppercase tracking-wide text-slate-300">${ehCartao ? "Valor Total da Compra" : "Valor"}</label>
         <div class="flex items-center justify-center gap-2 mt-1">
           <span class="text-2xl text-slate-300">R$</span>
           <input id="valor" inputmode="decimal" autocomplete="off" placeholder="0,00" required
@@ -796,45 +809,119 @@ async function telaLancar() {
             ${m === state.metodo ? "btn-dynamic border-white/30 font-bold" : `${GLASS}`}">${m === "Cartão de Crédito" ? "💳 " + m : m}</button>`).join("")}
         </div>
       </div>` : ""}
-      <label class="flex items-center gap-3 ${GLASS} rounded-2xl px-4 py-4">
+      ${ehCartao ? `
+      <div class="rounded-2xl ${GLASS} p-4">
+        <div class="flex items-center justify-between gap-2 mb-2.5">
+          <span class="text-xs uppercase tracking-wider font-bold text-slate-200">💳 Quantidade de Parcelas</span>
+          <div class="flex items-center gap-1.5">
+            <button type="button" id="parc-menos" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 font-extrabold">−</button>
+            <input id="input-parcelas" type="number" min="1" max="48" value="${state.parcelas}"
+                   class="w-14 text-center rounded-xl bg-black/50 border border-white/15 py-1.5 text-sm font-extrabold outline-none select-text">
+            <button type="button" id="parc-mais" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 font-extrabold">+</button>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          ${[1, 2, 3, 6, 10, 12].map((n) => `
+            <button type="button" data-parc="${n}"
+                    class="px-3 py-1.5 rounded-xl border text-xs font-bold transition-all ${state.parcelas === n ? "btn-dynamic border-white/40 text-white" : "bg-black/35 border-white/10 text-slate-300"}">
+              ${n === 1 ? "1x à vista" : `${n}x`}
+            </button>
+          `).join("")}
+        </div>
+        <p id="resumo-parcelas" class="text-xs text-emerald-300 font-semibold mt-2.5"></p>
+      </div>` : ""}
+      ${(!ehCartao || state.parcelas === 1) ? `
+      <label id="box-rec" class="flex items-center gap-3 ${GLASS} rounded-2xl px-4 py-4">
         <input id="rec" type="checkbox" class="w-5 h-5 accent-emerald-500" ${state.recorrente ? "checked" : ""}>
         <span>🔁 Repetir todo mês</span>
-      </label>
+      </label>` : ""}
       <button class="h-16 rounded-2xl text-xl font-bold text-white shadow-lg" style="background-color: var(--btn-color)">Salvar</button>
     </form>`;
 
+  const atualizarResumoParcelas = () => {
+    const el = $("#resumo-parcelas");
+    if (!el) return;
+    const qtd = Math.min(48, Math.max(1, parseInt($("#input-parcelas")?.value || state.parcelas, 10) || 1));
+    state.parcelas = qtd;
+    document.querySelectorAll("[data-parc]").forEach((b) => {
+      const ativo = +b.dataset.parc === qtd;
+      b.className = `px-3 py-1.5 rounded-xl border text-xs font-bold transition-all ${ativo ? "btn-dynamic border-white/40 text-white" : "bg-black/35 border-white/10 text-slate-300"}`;
+    });
+    if ($("#box-rec")) $("#box-rec").classList.toggle("hidden", ehCartao && qtd > 1);
+    const total = lerValor($("#valor")?.value || "");
+    if (!(total > 0)) {
+      el.textContent = qtd === 1 ? "À vista na fatura atual" : `Dividido em ${qtd} faturas mensais (compromete o limite total)`;
+      return;
+    }
+    if (qtd === 1) {
+      el.textContent = `À vista: ${brl(total)} na fatura`;
+      return;
+    }
+    const totalCent = Math.round(total * 100);
+    const baseCent = Math.floor(totalCent / qtd);
+    const resto = totalCent - baseCent * qtd;
+    if (resto === 0) {
+      el.textContent = `${qtd}x de ${brl(baseCent / 100)} (1 por fatura · total ${brl(total)})`;
+    } else {
+      el.textContent = `1ª de ${brl((baseCent + resto) / 100)} + ${qtd - 1}x de ${brl(baseCent / 100)} (total ${brl(total)})`;
+    }
+  };
+
   $("#valor").focus();
-  $("#voltar").onclick = () => { state.tipo = null; render(); };
+  $("#valor").addEventListener("input", atualizarResumoParcelas);
+  if ($("#input-parcelas")) {
+    $("#input-parcelas").addEventListener("input", atualizarResumoParcelas);
+    $("#parc-menos").onclick = () => {
+      $("#input-parcelas").value = Math.max(1, (parseInt($("#input-parcelas").value, 10) || 1) - 1);
+      atualizarResumoParcelas();
+    };
+    $("#parc-mais").onclick = () => {
+      $("#input-parcelas").value = Math.min(48, (parseInt($("#input-parcelas").value, 10) || 1) + 1);
+      atualizarResumoParcelas();
+    };
+    document.querySelectorAll("[data-parc]").forEach((b) => {
+      b.onclick = () => {
+        $("#input-parcelas").value = b.dataset.parc;
+        atualizarResumoParcelas();
+      };
+    });
+  }
+  atualizarResumoParcelas();
+
+  $("#voltar").onclick = () => { state.tipo = null; state.parcelas = 1; render(); };
   document.querySelectorAll("[data-cat]").forEach((b) => b.onclick = () => {
     state.catId = +b.dataset.cat;
-    state.recorrente = $("#rec").checked;
+    if ($("#rec")) state.recorrente = $("#rec").checked;
     const v = $("#valor").value, n = $("#nome").value;
-    render().then(() => { $("#valor").value = v; $("#nome").value = n; });
+    render().then(() => { $("#valor").value = v; $("#nome").value = n; atualizarResumoParcelas(); });
   });
   document.querySelectorAll("[data-metodo]").forEach((b) => b.onclick = () => {
     state.metodo = b.dataset.metodo;
-    state.recorrente = $("#rec").checked;
+    if (state.metodo !== "Cartão de Crédito") state.parcelas = 1;
+    if ($("#rec")) state.recorrente = $("#rec").checked;
     const v = $("#valor").value, n = $("#nome").value;
-    render().then(() => { $("#valor").value = v; $("#nome").value = n; });
+    render().then(() => { $("#valor").value = v; $("#nome").value = n; atualizarResumoParcelas(); });
   });
   $("#form").onsubmit = async (ev) => {
     ev.preventDefault();
     const valor = lerValor($("#valor").value);
     if (!(valor > 0)) return toast("Digite um valor válido", true);
+    const qtdParc = ehCartao ? Math.min(48, Math.max(1, parseInt($("#input-parcelas")?.value || state.parcelas, 10) || 1)) : 1;
     try {
       await post("/api/transacoes", {
         tipo: state.tipo, valor, nome: $("#nome").value.trim() || null,
         categoria_id: state.catId,
         metodo_pagamento: state.tipo === "saida" ? state.metodo : "Pix/Débito",
-        recorrente: $("#rec").checked,
+        parcelas: qtdParc,
+        recorrente: qtdParc === 1 && $("#rec") ? $("#rec").checked : false,
       });
-      toast("Salvo ✓");
-      state.tipo = null; state.recorrente = false; state.metodo = "Pix/Débito";
+      toast(qtdParc > 1 ? `Parcelado em ${qtdParc}x ✓` : "Salvo ✓");
+      state.tipo = null; state.recorrente = false; state.metodo = "Pix/Débito"; state.parcelas = 1;
       ir("dashboard");
     } catch (e) { toast(e.message, true); }
   };
 }
-function abrirForm(tipo) { state.tipo = tipo; state.catId = null; state.metodo = "Pix/Débito"; render(); }
+function abrirForm(tipo) { state.tipo = tipo; state.catId = null; state.metodo = "Pix/Débito"; state.parcelas = 1; render(); }
 
 // ------------------------------ JORNADA & XP (0–1001) ----------------------
 async function telaXp() {

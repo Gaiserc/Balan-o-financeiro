@@ -39,6 +39,7 @@ class TransacaoIn(BaseModel):
     data: Optional[date] = None
     metodo_pagamento: Optional[str] = Field(default="Pix/Débito", max_length=40)
     credit_card_id: Optional[int] = None
+    parcelas: int = Field(default=1, ge=1, le=48)
     recorrente: bool = False  # "repetir todo mês"
 
 
@@ -55,6 +56,9 @@ class TransacaoOut(BaseModel):
     metodo_pagamento: Optional[str] = "Pix/Débito"
     credit_card_id: Optional[int] = None
     fatura_paga: bool = False
+    parcela_atual: Optional[int] = None
+    total_parcelas: Optional[int] = None
+    grupo_parcelamento: Optional[str] = None
 
 
 class TextoIn(BaseModel):
@@ -277,6 +281,7 @@ class CreditCardSummaryResponse(BaseModel):
     alerta_limite: bool
     fatura_atual: float
     fatura_proxima: float
+    faturas_demais: float = 0.0
     fatura_paga_ciclo: float = 0.0
     saldo_principal: float = 0.0
     fatura_fechada_manualmente: bool = False

@@ -56,6 +56,19 @@ def migrar_esquema() -> None:
                     "ALTER TABLE transacoes ADD COLUMN fatura_paga BOOLEAN NOT NULL DEFAULT 0"
                 )
             )
+        if "parcela_atual" not in colunas:
+            conn.execute(text("ALTER TABLE transacoes ADD COLUMN parcela_atual INTEGER"))
+        if "total_parcelas" not in colunas:
+            conn.execute(text("ALTER TABLE transacoes ADD COLUMN total_parcelas INTEGER"))
+        if "grupo_parcelamento" not in colunas:
+            conn.execute(
+                text("ALTER TABLE transacoes ADD COLUMN grupo_parcelamento VARCHAR(36)")
+            )
+            conn.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS ix_transacoes_grupo_parcelamento ON transacoes (grupo_parcelamento)"
+                )
+            )
 
 
 def get_db():

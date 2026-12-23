@@ -104,6 +104,11 @@ class Transacao(Base):
     fatura_paga: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="0", nullable=False
     )
+    parcela_atual: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    total_parcelas: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    grupo_parcelamento: Mapped[Optional[str]] = mapped_column(
+        String(36), nullable=True, index=True
+    )
     criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     categoria: Mapped[Optional[Categoria]] = relationship(lazy="joined")
