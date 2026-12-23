@@ -25,6 +25,8 @@ def client():
     with TestClient(app) as c:
         c.headers["Authorization"] = f"Bearer {auth.criar_token('erick')}"
         yield c
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM transacoes"))
 
 
 # ------------------------------- catálogo (puro) ------------------------------- #
