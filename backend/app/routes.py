@@ -24,6 +24,7 @@ from .models import ENTRADA, SAIDA, Categoria, Conta, CreditCard, Recorrencia, T
 from .parser_texto import TextoNaoReconhecido, interpretar_texto
 from .recorrencias import processar_recorrencias
 from .schemas import reais_para_centavos
+from .stats import calcular_economia_dinamica
 
 # Tudo em /api (exceto /api/auth/login) exige login
 router = APIRouter(prefix="/api", dependencies=[Depends(exigir_login)])
@@ -377,6 +378,9 @@ def dashboard(mes: str | None = None, db: Session = Depends(get_db)):
         select(Transacao).where(Transacao.data >= inicio, Transacao.data < fim)
         .order_by(Transacao.data.desc(), Transacao.id.desc()).limit(15)
     ).all()
+    economia_din = calcular_economia_dinamica(
+        db, inicio.year, inicio.month, saldo_contas_centavos=saldo_contas
+    )
     return schemas.DashboardOut(
         mes=rotulo, saldo_contas=saldo_contas / 100, entradas_mes=entradas / 100,
         o_que_tenho=o_que_tenho / 100, gasto_total=gasto / 100, sobra=sobra / 100,
@@ -388,6 +392,7 @@ def dashboard(mes: str | None = None, db: Session = Depends(get_db)):
             for cid, nome, cor, total in por_cat
         ],
         ultimas=[_transacao_out(t) for t in ultimas],
+        economia=economia_din,
     )
 
 

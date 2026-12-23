@@ -124,16 +124,98 @@ class GastoCategoria(BaseModel):
     percentual: float
 
 
+class PontoPulsoEconomia(BaseModel):
+    idx: int
+    id: Optional[int] = None
+    rotulo: str
+    data: str
+    nome: str
+    categoria: str = ""
+    tipo: Literal["inicio", "entrada", "saida"]
+    delta: float
+    acumulado: float
+    saldo_patrimonial: float
+
+
+class PontoDiarioEconomia(BaseModel):
+    dia: str
+    data: str
+    entradas: float
+    saidas: float
+    saldo_dia: float
+    acumulado: float
+
+
+class MesHistoricoEconomia(BaseModel):
+    mes: str
+    rotulo: str
+    receitas: float
+    despesas: float
+    economia: float
+    resultado: Literal["lucro", "perda", "neutro"]
+
+
+class ItemContaFixaStatus(BaseModel):
+    id: int
+    nome: str
+    tipo: Literal["entrada", "saida"]
+    valor: float
+    dia_do_mes: int
+    categoria: Optional[str] = None
+    cor: str = "#64748b"
+    ativa: bool = True
+    status_mes: Literal["lancada", "pendente", "pausada"]
+    dias_para_vencer: Optional[int] = None
+
+
+class ResumoContasFixas(BaseModel):
+    total_mensal_ativas: float = 0.0
+    total_entradas_fixas: float = 0.0
+    lancadas_valor: float = 0.0
+    lancadas_qtd: int = 0
+    pendentes_valor: float = 0.0
+    pendentes_qtd: int = 0
+    pausadas_qtd: int = 0
+    comprometimento_renda_pct: float = 0.0
+    proxima_nome: Optional[str] = None
+    proxima_valor: Optional[float] = None
+    proxima_dia: Optional[int] = None
+    proxima_em_dias: Optional[int] = None
+    itens: list[ItemContaFixaStatus] = Field(default_factory=list)
+
+
+class ResumoEconomiaDinamica(BaseModel):
+    economia_liquida: float = 0.0
+    resultado_tipo: Literal["lucro", "perda", "neutro"] = "neutro"
+    taxa_economia_percentual: float = 0.0
+    economia_mes_anterior: float = 0.0
+    despesas_mes_anterior: float = 0.0
+    variacao_economia: float = 0.0
+    tem_dados_mes_anterior: bool = False
+    media_gasto_diario: float = 0.0
+    projecao_despesas_fim_mes: float = 0.0
+    projecao_economia_fim_mes: float = 0.0
+    dias_decorridos: int = 1
+    dias_no_mes: int = 30
+    qtd_entradas: int = 0
+    qtd_saidas: int = 0
+    pulso_lancamentos: list[PontoPulsoEconomia] = Field(default_factory=list)
+    serie_diaria: list[PontoDiarioEconomia] = Field(default_factory=list)
+    historico_6_meses: list[MesHistoricoEconomia] = Field(default_factory=list)
+    fixas: ResumoContasFixas = Field(default_factory=ResumoContasFixas)
+
+
 class DashboardOut(BaseModel):
     mes: str
     saldo_contas: float  # saldo inicial + movimentações dos meses anteriores
     entradas_mes: float
     o_que_tenho: float  # saldo_contas + entradas_mes
     gasto_total: float
-    sobra: float  # o_que_tenho - gasto_total
+    sobra: float  # o_que_tenho - saidas_conta_mes
     status: Literal["positivo", "negativo"]
     por_categoria: list[GastoCategoria]
     ultimas: list[TransacaoOut]
+    economia: ResumoEconomiaDinamica = Field(default_factory=ResumoEconomiaDinamica)
 
 
 class CategoriaStatItem(BaseModel):
@@ -162,6 +244,7 @@ class MonthlyStatsResponse(BaseModel):
     taxa_economia_percentual: float
     gastos_por_categoria: list[CategoriaStatItem]
     top_5_despesas: list[TopDespesaOut]
+    economia: ResumoEconomiaDinamica = Field(default_factory=ResumoEconomiaDinamica)
 
 
 class CreditCardConfigIn(BaseModel):

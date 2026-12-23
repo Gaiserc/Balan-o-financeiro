@@ -11,6 +11,9 @@ const state = {
   xp: null,
   xpTab: "missoes",
   xpCatalogo: null,
+  chartModo: "pulso",
+  pulsoBase: "mes",
+  fixasExpandidas: false,
   settings: window.__INITIAL_SETTINGS__ || {
     nome_exibicao: "Erick",
     avatar_url: "/icon.svg",
@@ -212,6 +215,7 @@ function toast(msg, erro = false) {
 
 // ------------------------------ navegação ----------------------------------
 function ir(view) {
+  if (view !== "dashboard") destruirGraficoDash();
   state.view = view;
   if (view === "lancar") { state.tipo = null; state.recorrente = false; }
   document.querySelectorAll("[data-nav]").forEach((b) => {
@@ -250,7 +254,263 @@ async function render() {
 }
 
 // ------------------------------ DASHBOARD ----------------------------------
+let dashChartInstance = null;
+
+function destruirGraficoDash() {
+  if (dashChartInstance) {
+    dashChartInstance.destroy();
+    dashChartInstance = null;
+  }
+}
+
+function renderizarGraficoEconomiaDash(ec) {
+  destruirGraficoDash();
+  const canvas = $("#chart-economia-dash");
+  const msgVazio = $("#chart-economia-vazio");
+  const legenda = $("#chart-economia-sub");
+  if (!canvas || !window.Chart || !ec) return;
+
+  const ctx = canvas.getContext("2d");
+  const modo = state.chartModo || "pulso";
+
+  if (modo === "pulso") {
+    const pts = ec.pulso_lancamentos || [];
+    const usarPatrimonio = state.pulsoBase === "patrimonio";
+    if (pts.length <= 1) {
+      canvas.classList.add("hidden");
+      if (msgVazio) msgVazio.classList.remove("hidden");
+      if (legenda) legenda.textContent = "Adicione uma entrada (▲ sobe) ou saída (▼ desce) para iniciar o gráfico vivo.";
+      return;
+    }
+    canvas.classList.remove("hidden");
+    if (msgVazio) msgVazio.classList.add("hidden");
+
+    const labels = pts.map((p) => (p.idx === 0 ? "Início" : p.rotulo));
+    const valores = pts.map((p) => (usarPatrimonio ? p.saldo_patrimonial : p.acumulado));
+    const coresPontos = pts.map((p) => (p.tipo === "entrada" ? "#10b981" : p.tipo === "saida" ? "#f43f5e" : "#94a3b8"));
+    const raios = pts.map((p, i) => (i === pts.length - 1 ? 5.5 : p.idx === 0 ? 3.5 : 4.2));
+    const refZero = usarPatrimonio ? (pts[0]?.saldo_patrimonial || 0) : 0;
+
+    if (legenda) {
+      const ult = pts[pts.length - 1];
+      const seta = ult.tipo === "entrada" ? "▲ Subiu" : "▼ Desceu";
+      const corTxt = ult.tipo === "entrada" ? "🟢" : "🔴";
+      legenda.textContent = `${corTxt} Último movimento: ${seta} ${brl(Math.abs(ult.delta))} (${ult.nome})`;
+    }
+
+    dashChartInstance = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels,
+        datasets: [{
+          label: usarPatrimonio ? "Patrimônio" : "Economia do Mês",
+          data: valores,
+          tension: 0.28,
+          borderWidth: 3,
+          pointBackgroundColor: coresPontos,
+          pointBorderColor: "#0f172a",
+          pointBorderWidth: 1.5,
+          pointRadius: raios,
+          pointHoverRadius: 7,
+          fill: {
+            target: { value: refZero },
+            above: "rgba(16, 185, 129, 0.22)",
+            below: "rgba(244, 63, 94, 0.22)",
+          },
+          segment: {
+            borderColor: (c) => (c.p1.parsed.y >= c.p0.parsed.y ? "#10b981" : "#f43f5e"),
+          },
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: "rgba(15, 23, 42, 0.95)",
+            borderColor: "rgba(255,255,255,0.15)",
+            borderWidth: 1,
+            callbacks: {
+              title: (items) => {
+                const p = pts[items[0].dataIndex];
+                return p.idx === 0 ? "Início do mês" : `${p.rotulo} · ${p.nome}`;
+              },
+              label: (item) => {
+                const p = pts[item.dataIndex];
+                if (p.idx === 0) return ` Base inicial: ${brl(item.raw)}`;
+                const sinal = p.tipo === "entrada" ? "▲ +" : "▼ −";
+                return [
+                  ` ${sinal}${brl(Math.abs(p.delta))} (${p.categoria})`,
+                  ` ${usarPatrimonio ? "Patrimônio" : "Economia acum."}: ${brl(item.raw)}`,
+                ];
+              },
+            },
+          },
+        },
+        scales: {
+          x: {
+            ticks: { color: "#94a3b8", font: { size: 10 }, maxTicksLimit: 7 },
+            grid: { color: "rgba(255,255,255,0.05)" },
+          },
+          y: {
+            ticks: {
+              color: "#cbd5e1",
+              font: { size: 10 },
+              callback: (v) => (Math.abs(v) >= 1000 ? `R$${(v / 1000).toFixed(1)}k` : `R$${v}`),
+            },
+            grid: {
+              color: (g) => (g.tick && Math.abs(g.tick.value - refZero) < 0.01 ? "rgba(255,255,255,0.32)" : "rgba(255,255,255,0.06)"),
+            },
+          },
+        },
+      },
+    });
+    return;
+  }
+
+  if (modo === "diario") {
+    const serie = ec.serie_diaria || [];
+    canvas.classList.remove("hidden");
+    if (msgVazio) msgVazio.classList.add("hidden");
+    if (legenda) {
+      legenda.textContent = `Saldo acumulado dia a dia · Média de gasto: ${brl(ec.media_gasto_diario)}/dia`;
+    }
+
+    dashChartInstance = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: serie.map((s) => s.dia),
+        datasets: [{
+          label: "Economia Acumulada",
+          data: serie.map((s) => s.acumulado),
+          tension: 0.3,
+          borderWidth: 2.8,
+          pointRadius: 2.5,
+          pointHoverRadius: 6,
+          pointBackgroundColor: serie.map((s) => (s.acumulado >= 0 ? "#10b981" : "#f43f5e")),
+          fill: {
+            target: "origin",
+            above: "rgba(16, 185, 129, 0.22)",
+            below: "rgba(244, 63, 94, 0.22)",
+          },
+          segment: {
+            borderColor: (c) => (c.p1.parsed.y >= 0 && c.p0.parsed.y >= 0 ? "#10b981" : c.p1.parsed.y < 0 && c.p0.parsed.y < 0 ? "#f43f5e" : "#fbbf24"),
+          },
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: "rgba(15, 23, 42, 0.95)",
+            callbacks: {
+              label: (item) => {
+                const s = serie[item.dataIndex];
+                return [
+                  ` Acumulado: ${brl(s.acumulado)}`,
+                  ` No dia: +${brl(s.entradas)} / −${brl(s.saidas)}`,
+                ];
+              },
+            },
+          },
+        },
+        scales: {
+          x: { ticks: { color: "#94a3b8", font: { size: 10 }, maxTicksLimit: 8 }, grid: { display: false } },
+          y: {
+            ticks: {
+              color: "#cbd5e1",
+              font: { size: 10 },
+              callback: (v) => (Math.abs(v) >= 1000 ? `R$${(v / 1000).toFixed(1)}k` : `R$${v}`),
+            },
+            grid: { color: "rgba(255,255,255,0.06)" },
+          },
+        },
+      },
+    });
+    return;
+  }
+
+  // Modo "meses": Comparativo 6 Meses (Entradas vs Saídas + Linha Lucro/Perda)
+  const hist = ec.historico_6_meses || [];
+  canvas.classList.remove("hidden");
+  if (msgVazio) msgVazio.classList.add("hidden");
+  if (legenda) {
+    const lucros = hist.filter((h) => h.economia > 0).length;
+    const perdas = hist.filter((h) => h.economia < 0).length;
+    legenda.textContent = `Últimos 6 meses: ${lucros} no lucro (economia) · ${perdas} no déficit`;
+  }
+
+  dashChartInstance = new Chart(ctx, {
+    type: "bar",
+    data: {
+      labels: hist.map((h) => h.rotulo),
+      datasets: [
+        {
+          type: "line",
+          label: "Lucro / Perda",
+          data: hist.map((h) => h.economia),
+          borderColor: "#fbbf24",
+          backgroundColor: "#fbbf24",
+          borderWidth: 2.5,
+          tension: 0.25,
+          pointRadius: 4,
+          pointBackgroundColor: hist.map((h) => (h.economia >= 0 ? "#10b981" : "#f43f5e")),
+          order: 0,
+        },
+        {
+          label: "Entradas",
+          data: hist.map((h) => h.receitas),
+          backgroundColor: "rgba(16, 185, 129, 0.72)",
+          borderRadius: 6,
+          order: 1,
+        },
+        {
+          label: "Saídas",
+          data: hist.map((h) => h.despesas),
+          backgroundColor: "rgba(244, 63, 94, 0.72)",
+          borderRadius: 6,
+          order: 2,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: "index", intersect: false },
+      plugins: {
+        legend: {
+          display: true,
+          labels: { color: "#cbd5e1", boxWidth: 10, font: { size: 10 } },
+        },
+        tooltip: {
+          backgroundColor: "rgba(15, 23, 42, 0.95)",
+          callbacks: {
+            label: (item) => ` ${item.dataset.label}: ${brl(item.raw)}`,
+          },
+        },
+      },
+      scales: {
+        x: { ticks: { color: "#94a3b8", font: { size: 10 } }, grid: { display: false } },
+        y: {
+          ticks: {
+            color: "#cbd5e1",
+            font: { size: 10 },
+            callback: (v) => (Math.abs(v) >= 1000 ? `R$${(v / 1000).toFixed(1)}k` : `R$${v}`),
+          },
+          grid: { color: "rgba(255,255,255,0.06)" },
+        },
+      },
+    },
+  });
+}
+
 async function telaDashboard() {
+  destruirGraficoDash();
   const [d, cc, xpP] = await Promise.all([
     api(`/api/dashboard?mes=${state.mes}`),
     api(`/api/v1/credit-card/summary?mes=${state.mes}`),
@@ -263,6 +523,30 @@ async function telaDashboard() {
   const larguraLimite = Math.min(100, Math.max(0, cc.percentual_utilizado));
   const corBarra = cc.alerta_limite ? "bg-red-500" : (cc.percentual_utilizado > 50 ? "bg-amber-500" : "bg-emerald-500");
 
+  const ec = d.economia || {};
+  const econVal = Number(ec.economia_liquida || 0);
+  const ehLucro = ec.resultado_tipo === "lucro";
+  const ehPerda = ec.resultado_tipo === "perda";
+  const corEconBorda = ehLucro ? "rgba(16,185,129,0.5)" : ehPerda ? "rgba(244,63,94,0.55)" : "rgba(148,163,184,0.35)";
+  const corEconTexto = ehLucro ? "text-emerald-400" : ehPerda ? "text-rose-400" : "text-slate-200";
+  const badgeResultado = ehLucro
+    ? "🟢 LUCRO / ECONOMIA DO MÊS"
+    : ehPerda
+      ? "🔴 PERDA / DÉFICIT DO MÊS"
+      : "⚪ MÊS EM EQUILÍBRIO";
+
+  const somaFluxo = Math.max(0.01, (d.entradas_mes || 0) + (d.gasto_total || 0));
+  const pctBarraEnt = d.entradas_mes > 0 ? Math.round((d.entradas_mes / somaFluxo) * 100) : 0;
+  const pctBarraSai = d.gasto_total > 0 ? 100 - pctBarraEnt : 0;
+
+  const fx = ec.fixas || {};
+  const totalFixas = Number(fx.total_mensal_ativas || 0);
+  const pctFixasPagas = totalFixas > 0 ? Math.min(100, Math.round((fx.lancadas_valor / totalFixas) * 100)) : 0;
+  const compPct = Number(fx.comprometimento_renda_pct || 0);
+  const corComp = compPct > 70 ? "text-rose-400 border-rose-400/40 bg-rose-500/15"
+    : compPct > 45 ? "text-amber-300 border-amber-400/40 bg-amber-500/15"
+      : "text-emerald-300 border-emerald-400/40 bg-emerald-500/15";
+
   const pendentes = (xpP?.missoes_hoje || []).filter((m) => !m.concluida && m.id !== "fatura");
   const proxMissao = pendentes[0];
 
@@ -274,7 +558,7 @@ async function telaDashboard() {
     </header>
 
     ${xpP ? `
-    <section id="card-xp-dash" class="mb-4 rounded-3xl ${GLASS} px-4 py-3.5 shadow-xl cursor-pointer hover:bg-gray-900/75 transition-colors"
+    <section id="card-xp-dash" class="mb-4 rounded-3xl ${GLASS} px-4 py-3 shadow-xl cursor-pointer hover:bg-gray-900/75 transition-colors"
              style="border-color: ${esc(xpP.cor || "#10b981")}44">
       <div class="flex items-center justify-between gap-2">
         <div class="min-w-0">
@@ -293,20 +577,199 @@ async function telaDashboard() {
       </div>
     </section>` : ""}
 
-    <section class="rounded-3xl p-6 ${GLASS} shadow-2xl" style="border-color: ${ok ? "rgba(16,185,129,0.4)" : "rgba(239,68,68,0.4)"}">
-      <p class="text-xs uppercase tracking-wider text-slate-300">O que tenho</p>
-      <p class="text-4xl font-extrabold mt-1 ${ok ? "text-emerald-400" : "text-red-400"}">${brl(d.o_que_tenho)}</p>
-      <p class="text-xs text-slate-300 mt-2">Saldo das contas ${brl(d.saldo_contas)} + entradas do mês ${brl(d.entradas_mes)}</p>
-      <div class="mt-4 flex flex-wrap items-center gap-2">
-        <div class="inline-flex items-center gap-2 bg-black/40 border border-white/10 rounded-full px-4 py-2 text-xs font-semibold">
-          ${ok ? `✅ Sobram ${brl(d.sobra)}` : `⚠️ Faltam ${brl(Math.abs(d.sobra))}`}
+    <!-- =============================================================== -->
+    <!-- PAINEL DE ECONOMIA (LUCRO vs PERDA) + CAIXA DISPONÍVEL          -->
+    <!-- =============================================================== -->
+    <section class="rounded-3xl p-5 ${GLASS} shadow-2xl border-2" style="border-color: ${corEconBorda}">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <span class="text-[11px] uppercase tracking-wider font-black ${corEconTexto}">${badgeResultado}</span>
+        ${d.entradas_mes > 0 ? `
+          <span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full ${
+            ehLucro ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/30"
+              : ehPerda ? "bg-rose-500/20 text-rose-300 border border-rose-400/30"
+                : "bg-white/10 text-slate-200"
+          }">
+            ${ec.taxa_economia_percentual >= 0 ? `🐷 ${ec.taxa_economia_percentual.toFixed(1).replace(".", ",")}% poupado` : `⚠️ ${ec.taxa_economia_percentual.toFixed(1).replace(".", ",")}%`}
+          </span>` : ""}
+      </div>
+
+      <div class="flex items-baseline justify-between gap-2 mt-1.5 flex-wrap">
+        <p class="text-3xl sm:text-4xl font-black tracking-tight ${corEconTexto}">
+          ${econVal > 0 ? "+" : ""}${brl(econVal)}
+        </p>
+        ${ec.tem_dados_mes_anterior ? `
+          <span class="text-[11px] font-bold ${ec.variacao_economia >= 0 ? "text-emerald-300" : "text-rose-300"}">
+            ${ec.variacao_economia >= 0 ? "▲ +" : "▼ "}${brl(ec.variacao_economia)} vs mês ant.
+          </span>` : ""}
+      </div>
+
+      <!-- Barra comparativa Entradas vs Saídas -->
+      <div class="mt-3">
+        <div class="flex justify-between text-xs font-semibold mb-1">
+          <span class="text-emerald-400">▲ Entradas: +${brl(d.entradas_mes)} (${ec.qtd_entradas || 0})</span>
+          <span class="text-rose-400">▼ Saídas: −${brl(d.gasto_total)} (${ec.qtd_saidas || 0})</span>
         </div>
+        <div class="h-2.5 rounded-full bg-black/55 border border-white/10 overflow-hidden flex">
+          <div class="h-full bg-emerald-500 transition-all duration-500" style="width:${pctBarraEnt}%"></div>
+          <div class="h-full bg-rose-500 transition-all duration-500" style="width:${pctBarraSai}%"></div>
+        </div>
+      </div>
+
+      <!-- Projeção de Fim de Mês + Ritmo Diário + Caixa Geral -->
+      <div class="grid grid-cols-2 gap-2.5 mt-3.5 text-xs">
+        <div class="rounded-2xl bg-black/35 border border-white/10 p-3">
+          <p class="text-[10px] uppercase tracking-wider text-slate-400">Caixa Disponível</p>
+          <p class="text-base font-extrabold mt-0.5 ${ok ? "text-emerald-400" : "text-red-400"}">${brl(d.sobra)}</p>
+          <p class="text-[10px] text-slate-400 mt-0.5">Contas ${brl(d.saldo_contas)}</p>
+        </div>
+        <div class="rounded-2xl bg-black/35 border border-white/10 p-3">
+          <p class="text-[10px] uppercase tracking-wider text-slate-400">Projeção Fim do Mês</p>
+          <p class="text-base font-extrabold mt-0.5 ${(ec.projecao_economia_fim_mes || 0) >= 0 ? "text-emerald-400" : "text-rose-400"}">
+            ${(ec.projecao_economia_fim_mes || 0) > 0 ? "+" : ""}${brl(ec.projecao_economia_fim_mes || 0)}
+          </p>
+          <p class="text-[10px] text-slate-400 mt-0.5">Ritmo: ${brl(ec.media_gasto_diario || 0)}/dia</p>
+        </div>
+      </div>
+
+      <div class="mt-3 flex items-center justify-between gap-2">
+        <span class="text-[11px] text-slate-300">
+          Total bruto c/ contas: <strong class="text-white">${brl(d.o_que_tenho)}</strong>
+        </span>
         <a href="/stats.html?ano=${d.mes.split("-")[0]}&mes=${Number(d.mes.split("-")[1])}"
-           class="inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold text-white shadow"
+           class="inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-bold text-white shadow"
            style="background-color: var(--btn-color)">
-          📈 Insights do mês
+          📈 Análise completa →
         </a>
       </div>
+    </section>
+
+    <!-- =============================================================== -->
+    <!-- GRÁFICO DINÂMICO: SOBE NAS ENTRADAS (▲) E DESCE NAS SAÍDAS (▼)  -->
+    <!-- =============================================================== -->
+    <section class="mt-5 rounded-3xl ${GLASS} p-5 shadow-xl">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div>
+          <h2 class="text-sm uppercase tracking-wider font-extrabold text-white flex items-center gap-1.5">
+            ⚡ Curva Viva de Economia
+          </h2>
+          <p id="chart-economia-sub" class="text-[11px] text-slate-300 mt-0.5">
+            Entradas sobem (🟢) · Saídas descem (🔴)
+          </p>
+        </div>
+        <div id="box-pulso-base" class="${state.chartModo === "pulso" ? "" : "hidden"}">
+          <button type="button" id="btn-toggle-base"
+                  class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-slate-200">
+            ${state.pulsoBase === "patrimonio" ? "🏦 Patrimônio" : "📅 Só Mês"}
+          </button>
+        </div>
+      </div>
+
+      <!-- Abas de modo do gráfico -->
+      <div class="mt-3 grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-black/40 border border-white/10 text-[11px]">
+        ${[
+          ["pulso", "⚡ Pulso Vivo"],
+          ["diario", "📅 Dia a Dia"],
+          ["meses", "📊 6 Meses"],
+        ].map(([id, rot]) => `
+          <button type="button" data-chartmodo="${id}"
+                  class="py-1.5 rounded-xl font-bold transition-all ${state.chartModo === id ? "text-white shadow" : "text-slate-300 hover:text-white"}"
+                  style="${state.chartModo === id ? "background-color: var(--btn-color)" : ""}">
+            ${rot}
+          </button>
+        `).join("")}
+      </div>
+
+      <div class="mt-3 relative h-52">
+        <canvas id="chart-economia-dash"></canvas>
+        <div id="chart-economia-vazio" class="hidden absolute inset-0 flex flex-col items-center justify-center text-center px-4">
+          <p class="text-2xl mb-1">📈</p>
+          <p class="text-xs text-slate-300 font-semibold">Sem movimentações neste mês ainda.</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">Lance uma Entrada para ver a curva subir ou uma Saída para vê-la descer!</p>
+        </div>
+      </div>
+
+      <!-- Botões de ação instantânea para movimentar o gráfico -->
+      <div class="mt-3 grid grid-cols-2 gap-2">
+        <button type="button" id="btn-pulso-entrada"
+                class="py-2.5 rounded-2xl bg-emerald-600/80 hover:bg-emerald-500 border border-emerald-400/30 text-xs font-extrabold text-white shadow flex items-center justify-center gap-1">
+          ▲ + Entrada
+        </button>
+        <button type="button" id="btn-pulso-saida"
+                class="py-2.5 rounded-2xl bg-rose-600/80 hover:bg-rose-500 border border-rose-400/30 text-xs font-extrabold text-white shadow flex items-center justify-center gap-1">
+          ▼ − Saída
+        </button>
+      </div>
+    </section>
+
+    <!-- =============================================================== -->
+    <!-- RADAR DINÂMICO DE CONTAS FIXAS                                  -->
+    <!-- =============================================================== -->
+    <section class="mt-5 rounded-3xl ${GLASS} p-5 shadow-xl">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm uppercase tracking-wider font-extrabold text-slate-100">🔁 Termômetro das Contas Fixas</h2>
+          <p class="text-xs text-slate-300 mt-0.5">
+            ${totalFixas > 0 ? `Total fixo ativo: <strong class="text-white">${brl(totalFixas)}/mês</strong>` : "Nenhuma despesa fixa ativa cadastrada"}
+          </p>
+        </div>
+        <button type="button" id="btn-ir-fixas"
+                class="text-xs font-bold px-3 py-1.5 rounded-full bg-white/10 border border-white/10 hover:bg-white/20 shrink-0">
+          Gerenciar →
+        </button>
+      </div>
+
+      ${(fx.itens && fx.itens.length) ? `
+        <div class="mt-3 flex flex-wrap items-center gap-2 text-[11px]">
+          ${d.entradas_mes > 0 ? `
+            <span class="px-2.5 py-1 rounded-full border font-bold ${corComp}">
+              ${compPct.toFixed(1).replace(".", ",")}% das entradas comprometidas
+            </span>` : ""}
+          <span class="px-2.5 py-1 rounded-full bg-black/35 border border-white/10 text-slate-200 font-semibold">
+            ✅ Caíram: ${brl(fx.lancadas_valor)} (${fx.lancadas_qtd})
+          </span>
+          <span class="px-2.5 py-1 rounded-full bg-black/35 border border-white/10 text-amber-300 font-semibold">
+            ⏳ Faltam: ${brl(fx.pendentes_valor)} (${fx.pendentes_qtd})
+          </span>
+        </div>
+
+        <div class="mt-2.5 h-2.5 rounded-full bg-black/55 border border-white/10 overflow-hidden">
+          <div class="h-full bg-emerald-500 rounded-full transition-all duration-500" style="width:${pctFixasPagas}%"></div>
+        </div>
+
+        <div class="mt-3 rounded-2xl bg-black/35 border border-white/10 px-3.5 py-2.5 text-xs flex items-center justify-between gap-2">
+          ${fx.proxima_nome ? `
+            <span class="text-slate-200 truncate">
+              ⏰ Próxima: <strong>${esc(fx.proxima_nome)}</strong> (dia ${fx.proxima_dia}${fx.proxima_em_dias === 0 ? " · hoje" : ` · em ${fx.proxima_em_dias}d`})
+            </span>
+            <span class="font-extrabold text-amber-300 shrink-0">${brl(fx.proxima_valor)}</span>
+          ` : `
+            <span class="text-emerald-300 font-semibold">✅ Todas as contas fixas ativas deste mês já foram lançadas!</span>
+          `}
+        </div>
+
+        <ul class="mt-3 space-y-1.5">
+          ${(state.fixasExpandidas ? fx.itens : fx.itens.slice(0, 4)).map((it) => `
+            <li class="flex items-center justify-between gap-2 text-xs rounded-xl bg-black/25 border border-white/5 px-3 py-2 ${it.ativa ? "" : "opacity-55"}">
+              <div class="flex items-center gap-2 min-w-0">
+                <span>${it.status_mes === "lancada" ? "✅" : it.status_mes === "pausada" ? "⏸" : "⏳"}</span>
+                <span class="truncate font-semibold">${esc(it.nome)}</span>
+                <span class="text-[10px] text-slate-400 shrink-0">dia ${it.dia_do_mes}</span>
+              </div>
+              <span class="font-bold shrink-0 ${it.tipo === "entrada" ? "text-emerald-400" : "text-slate-200"}">
+                ${it.tipo === "entrada" ? "+" : ""}${brl(it.valor)}
+              </span>
+            </li>
+          `).join("")}
+        </ul>
+        ${fx.itens.length > 4 ? `
+          <button type="button" id="btn-expandir-fixas" class="mt-2 text-xs text-slate-300 hover:text-white underline">
+            ${state.fixasExpandidas ? "Mostrar menos" : `Ver todas (${fx.itens.length})`}
+          </button>` : ""}
+      ` : `
+        <p class="mt-3 text-xs text-slate-400">
+          Cadastre aluguel, internet, streaming ou salário fixo para acompanhar automaticamente quanto sobra livre no mês.
+        </p>
+      `}
     </section>
 
     <!-- Seção Protagonista: Cartão de Crédito (Glassmorphism) -->
@@ -386,9 +849,45 @@ async function telaDashboard() {
         : `<p class="text-slate-400 text-sm">Nada por aqui ainda.</p>`}
     </section>`;
 
+  renderizarGraficoEconomiaDash(ec);
+
   $("#mes-ant").onclick = () => { state.mes = mudarMes(state.mes, -1); render(); };
   $("#mes-prox").onclick = () => { if (!ehMesAtual) { state.mes = mudarMes(state.mes, 1); render(); } };
   if ($("#card-xp-dash")) $("#card-xp-dash").onclick = () => ir("xp");
+  if ($("#btn-ir-fixas")) $("#btn-ir-fixas").onclick = () => ir("fixas");
+  if ($("#btn-expandir-fixas")) {
+    $("#btn-expandir-fixas").onclick = () => {
+      state.fixasExpandidas = !state.fixasExpandidas;
+      render();
+    };
+  }
+  if ($("#btn-pulso-entrada")) {
+    $("#btn-pulso-entrada").onclick = () => { state.view = "lancar"; abrirForm("entrada"); };
+  }
+  if ($("#btn-pulso-saida")) {
+    $("#btn-pulso-saida").onclick = () => { state.view = "lancar"; abrirForm("saida"); };
+  }
+  if ($("#btn-toggle-base")) {
+    $("#btn-toggle-base").onclick = () => {
+      state.pulsoBase = state.pulsoBase === "patrimonio" ? "mes" : "patrimonio";
+      $("#btn-toggle-base").textContent = state.pulsoBase === "patrimonio" ? "🏦 Patrimônio" : "📅 Só Mês";
+      renderizarGraficoEconomiaDash(ec);
+    };
+  }
+  document.querySelectorAll("[data-chartmodo]").forEach((btn) => {
+    btn.onclick = () => {
+      state.chartModo = btn.dataset.chartmodo;
+      document.querySelectorAll("[data-chartmodo]").forEach((b) => {
+        const ativo = b.dataset.chartmodo === state.chartModo;
+        b.className = `py-1.5 rounded-xl font-bold transition-all ${ativo ? "text-white shadow" : "text-slate-300 hover:text-white"}`;
+        b.style.backgroundColor = ativo ? "var(--btn-color)" : "";
+      });
+      if ($("#box-pulso-base")) {
+        $("#box-pulso-base").classList.toggle("hidden", state.chartModo !== "pulso");
+      }
+      renderizarGraficoEconomiaDash(ec);
+    };
+  });
   $("#btn-rapido-cartao").onclick = () => {
     state.view = "lancar";
     state.tipo = "saida";

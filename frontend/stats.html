@@ -74,10 +74,10 @@
 
     <!-- 4 Cards de Destaque no Topo -->
     <section class="grid grid-cols-2 gap-3 mt-3">
-      <!-- Card 1: Saldo Líquido (Verde / Vermelho) -->
+      <!-- Card 1: Lucro (Economia) / Perda (Déficit) -->
       <article id="card-saldo" class="rounded-3xl p-4 shadow-lg backdrop-blur-md border transition-colors bg-emerald-600/20 border-emerald-500/40">
         <div class="flex items-center justify-between">
-          <span class="text-xs uppercase tracking-wider font-semibold text-slate-300">Saldo Líquido</span>
+          <span id="rotulo-saldo" class="text-xs uppercase tracking-wider font-extrabold text-slate-200">Lucro / Economia</span>
           <span id="icone-saldo" class="text-lg">🟢</span>
         </div>
         <p id="val-saldo" class="text-2xl sm:text-3xl font-extrabold mt-1 text-emerald-400">R$ 0,00</p>
@@ -94,6 +94,7 @@
         <div class="h-1.5 bg-white/10 rounded-full mt-2 overflow-hidden">
           <div id="bar-economia" class="h-full bg-sky-500 rounded-full transition-all duration-300" style="width: 0%"></div>
         </div>
+        <p id="sub-comparativo" class="text-[11px] text-slate-400 mt-1.5">Comparando com mês anterior…</p>
       </article>
 
       <!-- Card 3: Gastos Gerais -->
@@ -103,7 +104,7 @@
           <span class="text-lg">💸</span>
         </div>
         <p id="val-despesas" class="text-2xl sm:text-3xl font-extrabold mt-1 text-rose-400">R$ 0,00</p>
-        <p class="text-xs text-slate-300 mt-1">Total de saídas no mês</p>
+        <p id="sub-ritmo" class="text-xs text-slate-300 mt-1">Média: R$ 0,00/dia</p>
       </article>
 
       <!-- Card 4: Fatura do Cartão -->
@@ -115,6 +116,78 @@
         <p id="val-cartao" class="text-2xl sm:text-3xl font-extrabold mt-1 text-amber-400">R$ 0,00</p>
         <p id="sub-cartao" class="text-xs text-slate-300 mt-1">No Cartão de Crédito</p>
       </article>
+    </section>
+
+    <!-- Diagnóstico de Projeção & Fluxo -->
+    <section class="mt-4 rounded-3xl bg-gray-900/60 backdrop-blur-md p-4 border border-white/10 text-white shadow-lg flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div>
+        <span class="text-[11px] uppercase tracking-wider font-bold text-slate-400">🔮 Projeção Inteligente até o Fim do Mês</span>
+        <p id="val-projecao" class="text-lg font-black text-emerald-400 mt-0.5">Economia projetada: R$ 0,00</p>
+        <p id="sub-projecao" class="text-xs text-slate-300">Considerando gastos variáveis diários + contas fixas pendentes</p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <a href="/?novo=entrada" class="px-3.5 py-2 rounded-2xl bg-emerald-600/80 hover:bg-emerald-500 text-xs font-extrabold text-white shadow">▲ + Entrada</a>
+        <a href="/?novo=saida" class="px-3.5 py-2 rounded-2xl bg-rose-600/80 hover:bg-rose-500 text-xs font-extrabold text-white shadow">▼ − Saída</a>
+      </div>
+    </section>
+
+    <!-- Gráfico Vivo de Economia (Pulso Sobe/Desce, Evolução Diária e 6 Meses) -->
+    <section class="mt-5 rounded-3xl bg-gray-900/60 backdrop-blur-md p-5 border border-white/10 text-white shadow-lg">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-3">
+        <div>
+          <h2 class="text-sm uppercase tracking-wider font-extrabold text-white">⚡ Evolução de Lucros (Economia) &amp; Perdas</h2>
+          <p id="sub-pulso-chart" class="text-xs text-slate-300">Cada entrada faz a curva subir (🟢) e cada saída faz descer (🔴)</p>
+        </div>
+        <div class="flex items-center gap-1.5 bg-black/40 p-1 rounded-2xl border border-white/10 text-xs self-start">
+          <button type="button" data-statsmodo="pulso" class="px-3 py-1.5 rounded-xl font-bold bg-emerald-600 text-white">⚡ Pulso</button>
+          <button type="button" data-statsmodo="diario" class="px-3 py-1.5 rounded-xl font-bold text-slate-300 hover:text-white">📅 Diário</button>
+          <button type="button" data-statsmodo="meses" class="px-3 py-1.5 rounded-xl font-bold text-slate-300 hover:text-white">📊 6 Meses</button>
+        </div>
+      </div>
+
+      <div class="relative h-60">
+        <canvas id="chart-pulso-stats"></canvas>
+        <p id="pulso-stats-vazio" class="hidden absolute inset-0 flex items-center justify-center text-center text-slate-400 text-sm px-4">
+          Nenhuma movimentação registrada neste mês ainda. Adicione entradas ou saídas para movimentar o gráfico!
+        </p>
+      </div>
+    </section>
+
+    <!-- Radar de Contas Fixas no Mês -->
+    <section class="mt-5 rounded-3xl bg-gray-900/60 backdrop-blur-md p-5 border border-white/10 text-white shadow-lg">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <div>
+          <h2 class="text-sm uppercase tracking-wider font-extrabold text-slate-100">🔁 Raio-X das Contas Fixas</h2>
+          <p id="sub-fixas-resumo" class="text-xs text-slate-300">Comprometimento fixo mensal e status de lançamento</p>
+        </div>
+        <a href="/#fixas" class="text-xs font-bold px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 shrink-0">
+          Gerenciar Fixas →
+        </a>
+      </div>
+
+      <div id="fixas-conteudo">
+        <div class="grid grid-cols-3 gap-2.5 text-center mb-3">
+          <div class="rounded-2xl bg-black/35 border border-white/10 p-3">
+            <p class="text-[10px] uppercase text-slate-400">Fixo Mensal</p>
+            <p id="val-fixas-total" class="text-sm sm:text-base font-extrabold text-white mt-0.5">R$ 0,00</p>
+          </div>
+          <div class="rounded-2xl bg-black/35 border border-white/10 p-3">
+            <p class="text-[10px] uppercase text-slate-400">Já Caíram</p>
+            <p id="val-fixas-pagas" class="text-sm sm:text-base font-extrabold text-emerald-400 mt-0.5">R$ 0,00</p>
+          </div>
+          <div class="rounded-2xl bg-black/35 border border-white/10 p-3">
+            <p class="text-[10px] uppercase text-slate-400">Faltam Cair</p>
+            <p id="val-fixas-pend" class="text-sm sm:text-base font-extrabold text-amber-300 mt-0.5">R$ 0,00</p>
+          </div>
+        </div>
+        <div class="h-2.5 bg-black/50 rounded-full overflow-hidden border border-white/10 mb-3">
+          <div id="bar-fixas" class="h-full bg-emerald-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+        </div>
+        <ul id="lista-fixas-stats" class="space-y-2 text-xs"></ul>
+      </div>
+      <p id="fixas-vazio" class="hidden py-4 text-center text-slate-400 text-sm">
+        Nenhuma conta fixa cadastrada ainda.
+      </p>
     </section>
 
     <!-- Gráfico de Rosca (Doughnut) - Gastos por Categoria -->
@@ -201,6 +274,9 @@
     const $erro = document.getElementById("alerta-erro");
 
     let doughnutChart = null;
+    let pulsoStatsChart = null;
+    let statsModoAtual = "pulso";
+    let ultimosDadosStats = null;
 
     // Popula seletor de anos (3 anos atrás até 1 ano à frente) e seleciona mês/ano atual
     function inicializarSeletores() {
@@ -271,40 +347,57 @@
     }
 
     function atualizarInterface(dados) {
+      ultimosDadosStats = dados;
+      const ec = dados.economia || {};
       const saldoLiquido = dados.total_receitas - dados.total_despesas;
-      const positivo = saldoLiquido >= 0;
+      const positivo = saldoLiquido > 0;
+      const perda = saldoLiquido < 0;
 
-      // 1. Card Saldo Líquido (Verde / Vermelho)
+      // 1. Card Lucro (Economia) / Perda (Déficit)
       const $cardSaldo = document.getElementById("card-saldo");
       const $valSaldo = document.getElementById("val-saldo");
       const $iconeSaldo = document.getElementById("icone-saldo");
-      $cardSaldo.className = `rounded-3xl p-4 shadow-lg border transition-colors ${
+      const $rotSaldo = document.getElementById("rotulo-saldo");
+      $cardSaldo.className = `rounded-3xl p-4 shadow-lg backdrop-blur-md border transition-colors ${
         positivo
-          ? "bg-emerald-600/20 border-emerald-500/40"
-          : "bg-red-600/20 border-red-500/40"
+          ? "bg-emerald-600/20 border-emerald-500/45"
+          : perda
+            ? "bg-red-600/20 border-red-500/45"
+            : "bg-gray-900/60 border-white/15"
       }`;
       $valSaldo.className = `text-2xl sm:text-3xl font-extrabold mt-1 ${
-        positivo ? "text-emerald-400" : "text-red-400"
+        positivo ? "text-emerald-400" : perda ? "text-red-400" : "text-slate-100"
       }`;
-      $valSaldo.textContent = brl(saldoLiquido);
-      $iconeSaldo.textContent = positivo ? "🟢" : "🔴";
-      document.getElementById("sub-receitas").textContent = `Receitas: ${brl(dados.total_receitas)}`;
+      $valSaldo.textContent = `${positivo ? "+" : ""}${brl(saldoLiquido)}`;
+      $iconeSaldo.textContent = positivo ? "🟢" : perda ? "🔴" : "⚪";
+      $rotSaldo.textContent = positivo ? "Lucro / Economia" : perda ? "Perda / Déficit" : "Equilíbrio";
+      document.getElementById("sub-receitas").textContent = `Entradas: ${brl(dados.total_receitas)} (${ec.qtd_entradas || 0})`;
 
-      // 2. Card Taxa de Economia (%)
+      // 2. Card Taxa de Economia (%) + Comparativo
       const taxa = Number(dados.taxa_economia_percentual || 0);
       const $valEcon = document.getElementById("val-economia");
       const $barEcon = document.getElementById("bar-economia");
       $valEcon.textContent = `${taxa.toFixed(1).replace(".", ",")}%`;
       $valEcon.className = `text-2xl sm:text-3xl font-extrabold mt-1 ${
-        taxa >= 0 ? "text-sky-400" : "text-red-400"
+        taxa > 0 ? "text-emerald-400" : taxa === 0 ? "text-sky-400" : "text-red-400"
       }`;
-      $barEcon.style.width = `${Math.max(0, Math.min(100, taxa))}%`;
+      $barEcon.style.width = `${Math.max(0, Math.min(100, Math.abs(taxa)))}%`;
       $barEcon.className = `h-full rounded-full transition-all duration-300 ${
         taxa >= 20 ? "bg-emerald-500" : taxa >= 0 ? "bg-sky-500" : "bg-red-500"
       }`;
+      const $subComp = document.getElementById("sub-comparativo");
+      if (ec.tem_dados_mes_anterior) {
+        const diff = Number(ec.variacao_economia || 0);
+        $subComp.textContent = `${diff >= 0 ? "▲ +" : "▼ "}${brl(diff)} vs mês ant.`;
+        $subComp.className = `text-[11px] font-semibold mt-1.5 ${diff >= 0 ? "text-emerald-300" : "text-rose-300"}`;
+      } else {
+        $subComp.textContent = "Sem base no mês anterior";
+        $subComp.className = "text-[11px] text-slate-400 mt-1.5";
+      }
 
-      // 3. Card Gastos Gerais
+      // 3. Card Gastos Gerais + Ritmo Diário
       document.getElementById("val-despesas").textContent = brl(dados.total_despesas);
+      document.getElementById("sub-ritmo").textContent = `Média: ${brl(ec.media_gasto_diario || 0)}/dia (${ec.qtd_saidas || 0} saídas)`;
 
       // 4. Card Fatura do Cartão
       document.getElementById("val-cartao").textContent = brl(dados.total_cartao_credito);
@@ -313,11 +406,244 @@
         : 0;
       document.getElementById("sub-cartao").textContent = `${percCartao}% dos gastos do mês`;
 
-      // 5. Gráfico Doughnut (Chart.js)
+      // 5. Projeção de Fim de Mês
+      const projEcon = Number(ec.projecao_economia_fim_mes || 0);
+      const $valProj = document.getElementById("val-projecao");
+      $valProj.textContent = `${projEcon >= 0 ? "🟢 Lucro projetado: +" : "🔴 Perda projetada: "}${brl(projEcon)}`;
+      $valProj.className = `text-lg font-black mt-0.5 ${projEcon >= 0 ? "text-emerald-400" : "text-rose-400"}`;
+      document.getElementById("sub-projecao").textContent =
+        `Gasto final estimado em ${brl(ec.projecao_despesas_fim_mes || 0)} (${ec.dias_decorridos || 1}/${ec.dias_no_mes || 30} dias)`;
+
+      // 6. Gráfico de Pulso / Evolução / 6 Meses
+      renderizarPulsoStats(ec);
+
+      // 7. Raio-X das Contas Fixas
+      renderizarFixasStats(ec.fixas || {}, dados.total_receitas);
+
+      // 8. Gráfico Doughnut (Chart.js)
       renderizarGrafico(dados.gastos_por_categoria || []);
 
-      // 6. Top 5 Despesas
+      // 9. Top 5 Despesas
       renderizarTop5(dados.top_5_despesas || []);
+    }
+
+    function renderizarPulsoStats(ec) {
+      const canvas = document.getElementById("chart-pulso-stats");
+      const vazio = document.getElementById("pulso-stats-vazio");
+      const sub = document.getElementById("sub-pulso-chart");
+      if (pulsoStatsChart) {
+        pulsoStatsChart.destroy();
+        pulsoStatsChart = null;
+      }
+      const ctx = canvas.getContext("2d");
+
+      if (statsModoAtual === "pulso") {
+        const pts = ec.pulso_lancamentos || [];
+        if (pts.length <= 1) {
+          canvas.classList.add("hidden");
+          vazio.classList.remove("hidden");
+          return;
+        }
+        canvas.classList.remove("hidden");
+        vazio.classList.add("hidden");
+        const ult = pts[pts.length - 1];
+        sub.textContent = `${ult.tipo === "entrada" ? "🟢 ▲ Último subiu" : "🔴 ▼ Último desceu"} ${brl(Math.abs(ult.delta))} (${ult.nome})`;
+
+        pulsoStatsChart = new Chart(ctx, {
+          type: "line",
+          data: {
+            labels: pts.map((p) => (p.idx === 0 ? "Início" : p.rotulo)),
+            datasets: [{
+              label: "Economia do Mês",
+              data: pts.map((p) => p.acumulado),
+              tension: 0.28,
+              borderWidth: 3,
+              pointRadius: pts.map((p, i) => (i === pts.length - 1 ? 6 : 4)),
+              pointHoverRadius: 7,
+              pointBackgroundColor: pts.map((p) => (p.tipo === "entrada" ? "#10b981" : p.tipo === "saida" ? "#f43f5e" : "#94a3b8")),
+              pointBorderColor: "#0f172a",
+              pointBorderWidth: 1.5,
+              fill: {
+                target: "origin",
+                above: "rgba(16, 185, 129, 0.22)",
+                below: "rgba(244, 63, 94, 0.22)",
+              },
+              segment: {
+                borderColor: (c) => (c.p1.parsed.y >= c.p0.parsed.y ? "#10b981" : "#f43f5e"),
+              },
+            }],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: "index", intersect: false },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: "rgba(15, 23, 42, 0.95)",
+                callbacks: {
+                  title: (items) => {
+                    const p = pts[items[0].dataIndex];
+                    return p.idx === 0 ? "Início do mês" : `${p.rotulo} · ${p.nome}`;
+                  },
+                  label: (item) => {
+                    const p = pts[item.dataIndex];
+                    if (p.idx === 0) return " Início: R$ 0,00";
+                    return [
+                      ` ${p.tipo === "entrada" ? "▲ +" : "▼ −"}${brl(Math.abs(p.delta))} (${p.categoria})`,
+                      ` Economia acumulada: ${brl(p.acumulado)}`,
+                    ];
+                  },
+                },
+              },
+            },
+            scales: {
+              x: { ticks: { color: "#94a3b8", font: { size: 11 }, maxTicksLimit: 9 }, grid: { color: "rgba(255,255,255,0.05)" } },
+              y: {
+                ticks: { color: "#cbd5e1", font: { size: 11 }, callback: (v) => brl(v) },
+                grid: { color: (g) => (g.tick && g.tick.value === 0 ? "rgba(255,255,255,0.35)" : "rgba(255,255,255,0.06)") },
+              },
+            },
+          },
+        });
+        return;
+      }
+
+      if (statsModoAtual === "diario") {
+        const serie = ec.serie_diaria || [];
+        canvas.classList.remove("hidden");
+        vazio.classList.add("hidden");
+        sub.textContent = "Evolução diária acumulada de entradas menos saídas";
+        pulsoStatsChart = new Chart(ctx, {
+          type: "line",
+          data: {
+            labels: serie.map((s) => s.dia),
+            datasets: [{
+              label: "Acumulado no Mês",
+              data: serie.map((s) => s.acumulado),
+              tension: 0.3,
+              borderWidth: 3,
+              pointRadius: 3,
+              pointBackgroundColor: serie.map((s) => (s.acumulado >= 0 ? "#10b981" : "#f43f5e")),
+              fill: { target: "origin", above: "rgba(16, 185, 129, 0.22)", below: "rgba(244, 63, 94, 0.22)" },
+              segment: { borderColor: (c) => (c.p1.parsed.y >= 0 && c.p0.parsed.y >= 0 ? "#10b981" : c.p1.parsed.y < 0 && c.p0.parsed.y < 0 ? "#f43f5e" : "#fbbf24") },
+            }],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: "index", intersect: false },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: "rgba(15, 23, 42, 0.95)",
+                callbacks: {
+                  label: (item) => {
+                    const s = serie[item.dataIndex];
+                    return [` Acumulado: ${brl(s.acumulado)}`, ` Dia: +${brl(s.entradas)} / −${brl(s.saidas)}`];
+                  },
+                },
+              },
+            },
+            scales: {
+              x: { ticks: { color: "#94a3b8", font: { size: 11 }, maxTicksLimit: 10 }, grid: { display: false } },
+              y: { ticks: { color: "#cbd5e1", font: { size: 11 }, callback: (v) => brl(v) }, grid: { color: "rgba(255,255,255,0.06)" } },
+            },
+          },
+        });
+        return;
+      }
+
+      const hist = ec.historico_6_meses || [];
+      canvas.classList.remove("hidden");
+      vazio.classList.add("hidden");
+      sub.textContent = "Comparativo dos últimos 6 meses: Entradas (verde), Saídas (vermelho) e Economia/Perda (linha)";
+      pulsoStatsChart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: hist.map((h) => h.rotulo),
+          datasets: [
+            {
+              type: "line",
+              label: "Lucro / Perda",
+              data: hist.map((h) => h.economia),
+              borderColor: "#fbbf24",
+              backgroundColor: "#fbbf24",
+              borderWidth: 3,
+              tension: 0.25,
+              pointRadius: 5,
+              pointBackgroundColor: hist.map((h) => (h.economia >= 0 ? "#10b981" : "#f43f5e")),
+              order: 0,
+            },
+            { label: "Entradas", data: hist.map((h) => h.receitas), backgroundColor: "rgba(16, 185, 129, 0.72)", borderRadius: 6, order: 1 },
+            { label: "Saídas", data: hist.map((h) => h.despesas), backgroundColor: "rgba(244, 63, 94, 0.72)", borderRadius: 6, order: 2 },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: { labels: { color: "#cbd5e1", boxWidth: 12, font: { size: 11 } } },
+            tooltip: { backgroundColor: "rgba(15, 23, 42, 0.95)", callbacks: { label: (it) => ` ${it.dataset.label}: ${brl(it.raw)}` } },
+          },
+          scales: {
+            x: { ticks: { color: "#94a3b8", font: { size: 11 } }, grid: { display: false } },
+            y: { ticks: { color: "#cbd5e1", font: { size: 11 }, callback: (v) => brl(v) }, grid: { color: "rgba(255,255,255,0.06)" } },
+          },
+        },
+      });
+    }
+
+    function renderizarFixasStats(fx, totalReceitas) {
+      const box = document.getElementById("fixas-conteudo");
+      const vazio = document.getElementById("fixas-vazio");
+      const lista = document.getElementById("lista-fixas-stats");
+      const sub = document.getElementById("sub-fixas-resumo");
+      const itens = fx.itens || [];
+
+      if (!itens.length) {
+        box.classList.add("hidden");
+        vazio.classList.remove("hidden");
+        sub.textContent = "Nenhuma conta fixa cadastrada";
+        return;
+      }
+      box.classList.remove("hidden");
+      vazio.classList.add("hidden");
+
+      const total = Number(fx.total_mensal_ativas || 0);
+      const pagas = Number(fx.lancadas_valor || 0);
+      const pend = Number(fx.pendentes_valor || 0);
+      document.getElementById("val-fixas-total").textContent = brl(total);
+      document.getElementById("val-fixas-pagas").textContent = `${brl(pagas)} (${fx.lancadas_qtd || 0})`;
+      document.getElementById("val-fixas-pend").textContent = `${brl(pend)} (${fx.pendentes_qtd || 0})`;
+      document.getElementById("bar-fixas").style.width = `${total > 0 ? Math.min(100, Math.round((pagas / total) * 100)) : 0}%`;
+
+      sub.textContent = totalReceitas > 0
+        ? `Consomem ${Number(fx.comprometimento_renda_pct || 0).toFixed(1).replace(".", ",")}% das entradas do mês`
+        : `${itens.length} conta(s) fixa(s) monitorada(s)`;
+
+      lista.innerHTML = itens.map((it) => {
+        const badge = it.status_mes === "lancada"
+          ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 font-bold">✅ Já lançada</span>`
+          : it.status_mes === "pausada"
+            ? `<span class="px-2 py-0.5 rounded-full bg-white/10 text-slate-400 font-semibold">⏸ Pausada</span>`
+            : `<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30 font-bold">⏳ Dia ${it.dia_do_mes}${it.dias_para_vencer != null ? ` (${it.dias_para_vencer}d)` : ""}</span>`;
+        return `
+          <li class="flex items-center justify-between gap-2 rounded-2xl bg-black/35 border border-white/10 px-3.5 py-2.5 ${it.ativa ? "" : "opacity-55"}">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${esc(it.cor || "#64748b")}"></span>
+              <div class="min-w-0">
+                <p class="font-bold text-slate-100 truncate">${esc(it.nome)}</p>
+                <p class="text-[11px] text-slate-400">Todo dia ${it.dia_do_mes} · ${esc(it.categoria || "Sem categoria")}</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              ${badge}
+              <span class="font-extrabold ${it.tipo === "entrada" ? "text-emerald-400" : "text-slate-100"}">${brl(it.valor)}</span>
+            </div>
+          </li>`;
+      }).join("");
     }
 
     function renderizarGrafico(categorias) {
@@ -441,6 +767,18 @@
     $ano.addEventListener("change", carregarEstatisticas);
     document.getElementById("btn-mes-ant").addEventListener("click", () => navegarMes(-1));
     document.getElementById("btn-mes-prox").addEventListener("click", () => navegarMes(1));
+    document.querySelectorAll("[data-statsmodo]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        statsModoAtual = btn.dataset.statsmodo;
+        document.querySelectorAll("[data-statsmodo]").forEach((b) => {
+          const on = b.dataset.statsmodo === statsModoAtual;
+          b.className = `px-3 py-1.5 rounded-xl font-bold ${on ? "bg-emerald-600 text-white" : "text-slate-300 hover:text-white"}`;
+        });
+        if (ultimosDadosStats && ultimosDadosStats.economia) {
+          renderizarPulsoStats(ultimosDadosStats.economia);
+        }
+      });
+    });
 
     inicializarSeletores();
     carregarEstatisticas();

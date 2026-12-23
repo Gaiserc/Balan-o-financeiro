@@ -178,7 +178,31 @@ def test_monthly_stats_endpoint(client):
 
     # Verifica página frontend stats.html
     html_res = client.get("/stats.html")
-    assert html_res.status_code == 200 and "Chart.js" in html_res.text or "chart.js" in html_res.text
+    assert html_res.status_code == 200 and ("Chart.js" in html_res.text or "chart.js" in html_res.text)
+
+    # Verifica economia dinâmica: pulso sobe na entrada e desce nas saídas
+    ec = stats["economia"]
+    assert ec["economia_liquida"] == pytest.approx(2000.0)
+    assert ec["resultado_tipo"] == "lucro"
+    pulso = ec["pulso_lancamentos"]
+    # 1 ponto inicial (0.0) + 1 entrada (+5000) + 6 saídas = 8 pontos
+    assert len(pulso) == 8
+    assert pulso[0]["acumulado"] == pytest.approx(0.0)
+    assert pulso[1]["tipo"] == "entrada" and pulso[1]["acumulado"] == pytest.approx(5000.0)  # SUBIU!
+    assert pulso[2]["tipo"] == "saida" and pulso[2]["acumulado"] == pytest.approx(3500.0)    # DESCEU!
+    assert pulso[-1]["acumulado"] == pytest.approx(2000.0)
+    assert len(ec["historico_6_meses"]) == 6
+
+    # Mês seguinte (2025-06) com perda/déficit + comparativo com mês anterior (2025-05)
+    client.post("/api/transacoes", json={"tipo": "entrada", "valor": 1000.0, "nome": "Freela Jun", "data": "2025-06-05"})
+    client.post("/api/transacoes", json={"tipo": "saida", "valor": 1600.0, "nome": "Conserto", "data": "2025-06-10"})
+    dash_jun = client.get("/api/dashboard?mes=2025-06").json()
+    ec_jun = dash_jun["economia"]
+    assert ec_jun["economia_liquida"] == pytest.approx(-600.0)
+    assert ec_jun["resultado_tipo"] == "perda"
+    assert ec_jun["tem_dados_mes_anterior"] is True
+    assert ec_jun["economia_mes_anterior"] == pytest.approx(2000.0)
+    assert ec_jun["variacao_economia"] == pytest.approx(-2600.0)
 
 
 def test_credit_card_cycles_and_htmx_oob(client):
