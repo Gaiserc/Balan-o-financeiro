@@ -44,6 +44,9 @@ jobs:
           script_stop: true
           script: |
             cd ~/Balan-o-financeiro
-            git pull --ff-only
-            docker compose up -d --build app caddy
-            docker image prune -f
+            git fetch origin main
+            git reset --hard origin/main
+            DOCKER="docker"
+            $DOCKER info >/dev/null 2>&1 || DOCKER="sudo docker"
+            $DOCKER compose up -d --build app caddy
+            $DOCKER image prune -f

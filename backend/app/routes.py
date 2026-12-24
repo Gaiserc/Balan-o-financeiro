@@ -57,8 +57,8 @@ def _resolver_cartao(db: Session, tipo: str, metodo: str, credit_card_id: int | 
             raise HTTPException(422, "Cartão de crédito informado não existe.")
         return SAIDA, "Cartão de Crédito", cartao.id
     if tipo == SAIDA and metodo == "Cartão de Crédito":
-        cid = db.scalar(select(CreditCard.id).order_by(CreditCard.id).limit(1))
-        return SAIDA, "Cartão de Crédito", cid
+        from .credit_card import obter_ou_criar_cartao_padrao
+        return SAIDA, "Cartão de Crédito", obter_ou_criar_cartao_padrao(db).id
     return tipo, metodo, None
 
 

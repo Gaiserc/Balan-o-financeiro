@@ -891,16 +891,24 @@ async function telaLancar() {
   $("#voltar").onclick = () => { state.tipo = null; state.parcelas = 1; render(); };
   document.querySelectorAll("[data-cat]").forEach((b) => b.onclick = () => {
     state.catId = +b.dataset.cat;
+    if ($("#input-parcelas")) state.parcelas = Math.min(48, Math.max(1, parseInt($("#input-parcelas").value, 10) || 1));
     if ($("#rec")) state.recorrente = $("#rec").checked;
     const v = $("#valor").value, n = $("#nome").value;
-    render().then(() => { $("#valor").value = v; $("#nome").value = n; atualizarResumoParcelas(); });
+    render().then(() => {
+      if ($("#valor")) { $("#valor").value = v; $("#valor").dispatchEvent(new Event("input")); }
+      if ($("#nome")) $("#nome").value = n;
+    });
   });
   document.querySelectorAll("[data-metodo]").forEach((b) => b.onclick = () => {
     state.metodo = b.dataset.metodo;
     if (state.metodo !== "Cartão de Crédito") state.parcelas = 1;
+    else if ($("#input-parcelas")) state.parcelas = Math.min(48, Math.max(1, parseInt($("#input-parcelas").value, 10) || 1));
     if ($("#rec")) state.recorrente = $("#rec").checked;
     const v = $("#valor").value, n = $("#nome").value;
-    render().then(() => { $("#valor").value = v; $("#nome").value = n; atualizarResumoParcelas(); });
+    render().then(() => {
+      if ($("#valor")) { $("#valor").value = v; $("#valor").dispatchEvent(new Event("input")); }
+      if ($("#nome")) $("#nome").value = n;
+    });
   });
   $("#form").onsubmit = async (ev) => {
     ev.preventDefault();
