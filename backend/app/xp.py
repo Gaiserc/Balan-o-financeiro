@@ -94,9 +94,13 @@ def _hash_evento(anterior: str, chave: str, tipo: str, pontos: int, dia: date,
 
 
 def _chave_tx(tid: int, criado_em: Optional[datetime]) -> str:
-    # o carimbo de criação evita colisão se o SQLite reaproveitar o id de um lançamento apagado
-    carimbo = criado_em.strftime("%Y%m%d%H%M%S") if criado_em else "0"
-    return f"tx:{tid}:{carimbo}"
+    # Mantém formato de segundos para registros antigos do SQLite (microsecond == 0)
+    # e usa microssegundos únicos para todos os novos lançamentos, evitando colisão se um ID for reusado.
+    if not criado_em:
+        return f"tx:{tid}:0"
+    if criado_em.microsecond:
+        return f"tx:{tid}:{criado_em.strftime('%Y%m%d%H%M%S%f')}"
+    return f"tx:{tid}:{criado_em.strftime('%Y%m%d%H%M%S')}"
 
 
 def _tem_detalhe(nome: Optional[str], nome_categoria: Optional[str] = None) -> bool:

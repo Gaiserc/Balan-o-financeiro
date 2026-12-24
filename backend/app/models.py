@@ -11,7 +11,7 @@ Tabelas:
 """
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import Optional
 
 from sqlalchemy import (
@@ -32,6 +32,24 @@ from .database import Base
 
 ENTRADA = "entrada"
 SAIDA = "saida"
+
+
+_ultimo_criado_us = 0
+
+
+def _agora_unico_utc() -> datetime:
+    """Timestamp UTC sem tzinfo com microssegundo estritamente único (nunca é 0)."""
+    global _ultimo_criado_us
+    dt = datetime.now(timezone.utc).replace(tzinfo=None)
+    us_total = int(dt.timestamp() * 1_000_000)
+    if us_total <= _ultimo_criado_us:
+        us_total = _ultimo_criado_us + 1
+        dt = datetime.fromtimestamp(us_total / 1_000_000, tz=timezone.utc).replace(tzinfo=None)
+    if dt.microsecond == 0:
+        us_total += 1
+        dt = dt.replace(microsecond=1)
+    _ultimo_criado_us = us_total
+    return dt
 
 
 class Categoria(Base):
@@ -64,7 +82,9 @@ class CreditCard(Base):
     limite_total_centavos: Mapped[int] = mapped_column(Integer, default=500_000)  # R$ 5.000,00
     dia_fechamento: Mapped[int] = mapped_column(Integer, default=25)
     dia_vencimento: Mapped[int] = mapped_column(Integer, default=5)
-    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    criado_em: Mapped[datetime] = mapped_column(
+        DateTime, default=_agora_unico_utc, server_default=func.now()
+    )
 
     @property
     def limite_total(self) -> float:
@@ -109,7 +129,9 @@ class Transacao(Base):
     grupo_parcelamento: Mapped[Optional[str]] = mapped_column(
         String(36), nullable=True, index=True
     )
-    criado_em: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    criado_em: Mapped[datetime] = mapped_column(
+        DateTime, default=_agora_unico_utc, server_default=func.now()
+    )
 
     categoria: Mapped[Optional[Categoria]] = relationship(lazy="joined")
     cartao: Mapped[Optional[CreditCard]] = relationship(lazy="joined")
